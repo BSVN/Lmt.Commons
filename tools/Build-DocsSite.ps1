@@ -8,9 +8,11 @@
     builds it with the repository's pinned DocFX configuration
     (docfx.json from the current checkout), and writes the result to
     -OutputDir. Navigation entries whose pages do not exist at the ref are
-    pruned, and a version switcher is injected into every page footer.
-    The build inherits warningsAsErrors from docfx.json, so broken links
-    or navigation entries pointing at missing pages fail the build.
+    pruned, and the custom template layer (docs/template) enables DocFX's
+    built-in version selector, which reads versions.json at the site root
+    and detects the current version by longest URL prefix. The build
+    inherits warningsAsErrors from docfx.json, so broken links or
+    navigation entries pointing at missing pages fail the build.
 
     Orchestrated by tools/Build-AllDocs.ps1 (the Docs workflow); can also
     be run manually for a single version.
@@ -24,19 +26,8 @@
     site root; versioned builds use site/main or site/<tag>.
 
 .PARAMETER RepoRoot
-    Repository root providing docfx.json, docs/toc.yml and the git
-    history for -Ref.
-
-.PARAMETER SiteBasePath
-    GitHub Pages sub-path the site is served under (for the footer's
-    absolute version-switcher links).
-
-.PARAMETER CurrentLabel
-    Footer label of THIS build, rendered bold without a link.
-
-.PARAMETER FooterLinks
-    Version switcher entries as 'label|absolute-url' strings (all
-    versions, including the current one).
+    Repository root providing docfx.json, docs/toc.yml, the custom
+    template layer (docs/template) and the git history for -Ref.
 
 .EXAMPLE
     ./tools/Build-DocsSite.ps1 -Ref v0.2.4 -OutputDir site
@@ -49,13 +40,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$OutputDir,
 
-    [string]$RepoRoot = (Get-Location).Path,
-
-    [string]$SiteBasePath = '/Lmt.Commons',
-
-    [string]$CurrentLabel = $Ref,
-
-    [string[]]$FooterLinks = @()
+    [string]$RepoRoot = (Get-Location).Path
 )
 
 $ErrorActionPreference = 'Stop'
@@ -161,8 +146,8 @@ function New-BsnDocsIndexContent {
         'published to the [PowerShell Gallery](https://www.powershellgallery.com/) from',
         'the [BSVN/Lmt.Commons](https://github.com/BSVN/Lmt.Commons) repository.',
         '',
-        'Use the version links in the page footer to switch between `main` and the',
-        'released versions; this page reflects the version you are reading.',
+        'Use the version selector in the page header to switch between `main`',
+        'and the released versions; this page reflects the version you are reading.',
         '',
         '## Modules',
         '',
@@ -235,92 +220,20 @@ try {
             (New-BsnDocsIndexContent -Ref $Ref -Entries $filtered))
     }
 
-    # Derive the build configuration: output directory and footer version
-    # switcher are per-version; everything else (template, search,
-    # warningsAsErrors) is inherited from the checked-out docfx.json.
+    # Derive the build configuration: the output directory is per-version,
+    # and the custom template layer (docs/template/public/main.js) enables
+    # the built-in version selector; everything else (search,
+    # warningsAsErrors, footer) is inherited from the checked-out
+    # docfx.json.
     $outputDirItem = New-Item -ItemType Directory -Path $OutputDir -Force
     $absoluteOutput = $outputDirItem.FullName
 
-    $footerParts = foreach ($entry in $FooterLinks) {
-        $separatorIndex = $entry.IndexOf('|')
-        if ($separatorIndex -lt 1) {
-            throw "Invalid footer link entry '$entry' (expected 'label|url')."
-        }
-
-        $label = $entry.Substring(0, $separatorIndex)
-        $url = $entry.Substring($separatorIndex + 1)
-        if ($label -eq $CurrentLabel) {
-            '<b>' + $label + '</b>'
-        }
-        else {
-            '<a href="' + $url + '">' + $label + '</a>'
-        }
-    }
-
-    $footerHtml = 'Docs versions: ' + ($footerParts -join ' &middot; ')
-
-    # learn.microsoft.com-style version switcher: a small script injects a
-    # Bootstrap select into the modern template's navbar. When the same
-    # page exists under the target version's path it is opened directly;
-    # otherwise the target version's home is shown. The plain-text strip
-    # above remains as the no-JavaScript fallback.
-    $versionEntries = foreach ($entry in $FooterLinks) {
-        $separatorIndex = $entry.IndexOf('|')
-        $label = $entry.Substring(0, $separatorIndex)
-        [pscustomobject]@{
-            label = $label
-            url = $entry.Substring($separatorIndex + 1)
-            current = ($label -eq $CurrentLabel)
-        }
-    }
-
-    $versionsJson = ConvertTo-Json -InputObject @($versionEntries) -Compress
-    $switcherScript = @'
-<script>
-(function () {
-  var versions = __VERSIONS_JSON__;
-  var inject = function () {
-    var navbar = document.getElementById('navbar');
-    if (!navbar) { return; }
-    var current = null;
-    for (var i = 0; i < versions.length; i++) {
-      if (versions[i].current) { current = versions[i]; }
-    }
-    var tail = '';
-    if (current && window.location.pathname.indexOf(current.url) === 0) {
-      tail = window.location.pathname.substring(current.url.length);
-    }
-    var select = document.createElement('select');
-    select.className = 'form-select';
-    select.setAttribute('aria-label', 'Documentation version');
-    select.style.maxWidth = '14rem';
-    select.style.marginInlineEnd = '0.5rem';
-    versions.forEach(function (entry) {
-      var option = document.createElement('option');
-      option.value = entry.url + tail;
-      option.textContent = entry.label;
-      if (entry.current) { option.selected = true; }
-      select.appendChild(option);
-    });
-    select.addEventListener('change', function () {
-      window.location.href = select.value;
-    });
-    navbar.insertBefore(select, navbar.querySelector('form') || navbar.firstChild);
-  };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', inject);
-  } else {
-    inject();
-  }
-})();
-</script>
-'@
-
-    $footerHtml = $switcherScript.Replace('__VERSIONS_JSON__', $versionsJson) + "`n" + $footerHtml
-
     $config = Get-Content -Raw -Path (Join-Path -Path $RepoRoot -ChildPath 'docfx.json') | ConvertFrom-Json
     $config.build.output = $absoluteOutput
-    $config.build.globalMetadata._appFooter = $footerHtml
+    # Template paths resolve relative to the config file, which lives in
+    # the staging directory - point the custom layer at the checkout.
+    $customTemplate = (Get-Item -Path (Join-Path -Path $RepoRoot -ChildPath (Join-Path 'docs' 'template'))).FullName
+    $config.build.template = @($config.build.template) + $customTemplate
     $configJson = ConvertTo-Json -InputObject $config -Depth 32
     [System.IO.File]::WriteAllText(
         (Join-Path -Path $stagingRoot -ChildPath 'docfx.json'),

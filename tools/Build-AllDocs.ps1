@@ -9,6 +9,8 @@
 #                    HelpUri targets of released modules resolve here)
 #   /main/         = development documentation
 #   /vX.Y.Z/       = one documentation set per release tag
+# versions.json at the site root feeds the built-in version selector of
+# the modern template (enabled by the docs/template layer).
 
 [CmdletBinding()]
 param(
@@ -36,23 +38,11 @@ if ($tagList.Count -gt 0) {
     $stableTag = $tagList[0]
 }
 
-# Version switcher for every page footer. Absolute URLs (under the Pages
-# sub-path) so the strip works at any page depth. The entry whose label
-# matches -CurrentLabel is rendered bold without a link by the build script.
-$footerLinks = @('main|' + $SiteBasePath + '/main/')
-if ($stableTag) {
-    $footerLinks += ($stableTag + ' (stable)|' + $SiteBasePath + '/')
-    foreach ($tag in ($tagList | Where-Object { $_ -ne $stableTag })) {
-        $footerLinks += ($tag + '|' + $SiteBasePath + '/' + $tag + '/')
-    }
-}
-
 $buildScript = Join-Path -Path $PSScriptRoot -ChildPath 'Build-DocsSite.ps1'
 
 Write-Host 'Building docs for main -> site/main'
 & $buildScript -Ref 'origin/main' -OutputDir (Join-Path $siteRoot 'main') `
-    -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath `
-    -CurrentLabel 'main' -FooterLinks $footerLinks
+    -RepoRoot $RepoRoot
 
 if ($MainOnly) {
     return
@@ -67,17 +57,16 @@ if (-not $stableTag) {
 # HelpUri targets keep serving the latest RELEASED documentation.
 Write-Host "Building docs for $stableTag (stable) -> site root"
 & $buildScript -Ref $stableTag -OutputDir $siteRoot `
-    -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath `
-    -CurrentLabel "$stableTag (stable)" -FooterLinks $footerLinks
+    -RepoRoot $RepoRoot
 
 foreach ($tag in ($tagList | Where-Object { $_ -ne $stableTag })) {
     Write-Host "Building docs for $tag -> site/$tag"
     & $buildScript -Ref $tag -OutputDir (Join-Path $siteRoot $tag) `
-        -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath `
-        -CurrentLabel $tag -FooterLinks $footerLinks
+        -RepoRoot $RepoRoot
 }
 
-# Canonical version list for the header switcher (and any future consumer).
+# Canonical version list consumed by the built-in version selector of the
+# modern template (manifest shape from the DocFX versioning docs).
 $versionEntries = @(
     [pscustomobject]@{ label = 'main'; url = ($SiteBasePath + '/main/') }
 )
