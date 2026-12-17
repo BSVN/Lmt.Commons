@@ -131,9 +131,11 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   exporter forwards them through four targets: NDJSON (local sink, UTF-8
   no BOM, LF), syslog (RFC 5424 with PRI = facility * 8 + severity,
   structured correlation data, MSGID per taxonomy, RFC 6587
-  octet-counted TCP frames, TLS by default with plain TCP/UDP as lab
-  opt-ins), Splunk HEC (HTTPS only, batched, token via `-Token` or
-  `BSN_SPLUNK_HEC_TOKEN`, optional `-Ack` delivery confirmation) and
+  octet-counted TCP frames; UDP is the default transport on the
+  conventional port 514, with `-Transport TLS` (port 6514) recommended
+  for production collectors), Splunk HEC (HTTPS only, batched, token
+  via `-Token` or `BSN_SPLUNK_HEC_TOKEN`, optional `-Ack` delivery
+  confirmation) and
   Transcript (the #22 readable rendering with the audit frame). Input
   records are opt-in and masked by a documented heuristic by default;
   output records are opt-in, ANSI-stripped and size-capped. Supports
