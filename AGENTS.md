@@ -273,6 +273,115 @@ before:
   small inline P/Invoke copy of SetSuspendState is the one justified
   exception to the no-embedded-C# rule. Locally, Windows suspend calls the
   compiled `Bsn.SystemManagement.Interop.PowerProf` assembly instead.
+- `Get-BsnHelp` (Bsn.Core) resolves help in a chosen UI culture in an
+  isolated help session: a runspace per culture, in the same process.
+  Keep it that way. Every rule below was measured on Windows PowerShell
+  5.1 and PowerShell 7 (see `Get-BsnHelpSession`):
+  - Never switch the UI culture around a Get-Help call in the caller's
+    session. About topics follow such a switch, command help does not:
+    the engine writes the help file it resolved into
+    `CommandInfo.HelpFile` (read-only outside the engine) and reuses it
+    on the next lookup. After the first lookup the command help of a
+    session therefore stays in its first language - and native
+    `Get-Help` is left serving the wrong language for the rest of the
+    session.
+  - One session per culture. Help resolved in nl-NL stays resolved for
+    that session, so reusing it for fr-FR returns Dutch instead of the
+    English fallback.
+  - Switch the culture inside the session, in a `finally` block
+    (`Private/Bsn.Core.HelpWorker.psm1`). An isolated session does not
+    necessarily run its pipelines on the calling thread (a console
+    session is STA, the isolated one is not), so a culture set on the
+    calling thread never reaches the engine. The worker is a separate
+    `.psm1` that the sessions import by path on purpose: as a nested
+    module it would export its function to the caller.
+  - The sessions import copies of the caller's modules that
+    auto-loading cannot resolve to the same file (imported from off the
+    module path), and are rebuilt when one of them is removed or
+    imported again. The import runs inside a snapshot of the process
+    environment: environment variables belong to the process.
+  - Test pitfalls: under `build.ps1` and CI the repository's `src`
+    folder is on the module path, and Get-Help searches it recursively
+    for about topics, so a checked-in fixture topic turns up for any
+    name it mentions (Get-Help's own fallback for a name it does not
+    know). Limit "not found" assertions to a `-Category`. And read the
+    build's own `Tests Passed` line: a failing `AfterAll` is a container
+    failure, which a summary of test results alone does not show.
+  - Native Get-Help differs between the editions in what it accepts:
+    `-Parameter` is a string on 5.1 and a string array on 7, `-Path` is
+    a string on both, and the `-Category` set differs. The wrapper
+    forwards exactly the parameters it declares (read from its own AST)
+    and lets Get-Help validate the values.
+  - A restricted language mode (ConstrainedLanguage, system-wide) lets the
+    module neither create a runspace nor switch a thread culture, so the
+    loader registers its OnRemove handler and Get-BsnHelp creates a help
+    session only when the module's own language mode is FullLanguage
+    (`$script:LanguageMode`): a module an administrator trusts in a
+    restricted endpoint keeps FullLanguage while its callers do not.
+    Everything Get-BsnHelp runs before that check must work in
+    ConstrainedLanguage on both editions: cmdlets only, no .NET
+    constructors, no method calls on the generic `$PSBoundParameters`
+    dictionary (iterate `.Keys`, use the indexer), and no
+    `CultureInfo.Equals()` (Windows PowerShell 5.1 forbids it; compare
+    with `-eq`). Without `-UICulture` it is then still Get-Help; with it,
+    `-UICulture` fails with `BsnHelpSessionNotAvailable`.
+  - The sessions are closed by the module's OnRemove handler and by
+    nothing else. A runspace that is closed without removing the module
+    leaves them open until the process exits (PowerShell has no module
+    hook for a closing runspace).
+  - Tests hand sessions and module objects to the internals through
+    parameters, never through free variables: a scriptblock invoked in
+    module scope (`& $module { ... }`) has its free variables compiled
+    into `${using:...}` references when it runs outside the session state
+    it was created in, and those do not resolve to the test's variables.
+  - Pester fails a test on any error record written during it. When an
+    internals test needs a code path that forwards errors
+    (`Invoke-BsnHelpLookup`), the probe call passes
+    `-ErrorAction SilentlyContinue` and asserts over `$Error` instead.
+  - The not-found error of an about topic is NOT delivered the same way
+    on every machine: the pinned ubuntu-24.04 CI image (CLR 10.0.15)
+    elevated the native fallback lookup's HelpNotFoundException to a
+    TERMINATING error even under `-ErrorAction SilentlyContinue`, while
+    the same CLR build on ubuntu-latest silenced it. Tests that assert
+    error delivery therefore assert "an error surfaces" and accept both
+    deliveries (`-ErrorVariable` or a caught terminating error), never
+    one mechanism.
+  - Hand the help objects over through the output of the function, never
+    through `$PSCmdlet.WriteObject` (`Invoke-BsnHelpLookup`; Get-BsnHelp
+    writes them on as they are). Measured on both editions, with and
+    without the enumerate flag: WriteObject strips every instance member
+    from a PSObject that wraps a string or a string array and comes from
+    another runspace. About topics and the generated syntax help of a
+    script are such objects: their text still rendered, and only `Name`,
+    `Synopsis` and the like were gone. Objects that wrap a regular object
+    (XML and comment-based command help) keep their members either way.
+    Tests therefore compare the objects with what `Get-Help` returns
+    (`Get-BsnHelp.Objects.Tests.ps1`), never only the rendered text. On
+    PowerShell 7 the note properties of an XML help object arrive in
+    another order than from a lookup in the caller's session (same names,
+    values and text): compare property names sorted.
+  - A script gets culture-specific XML help only when it names its help
+    file with an `.EXTERNALHELP` comment and the file is in a culture
+    folder next to it (`nl-NL\build.ps1-help.xml`). Without that comment
+    Get-Help finds neither the culture folders nor a file next to the
+    script (both editions).
+  - Where localized help really is (measured in December 2026, before
+    any of it was promised in docs): `Update-Help` and `Save-Help` offer
+    `en-US` only for the PowerShell modules themselves, on Windows
+    PowerShell 5.1 as on PowerShell 7. The feature is for modules and
+    scripts that ship more. To check against real content anyway: use
+    `Save-Help` into a temp folder (the download is a CAB inside a CAB,
+    and the inner ".cab" is the XML itself); the file is named after the
+    cmdlets' ASSEMBLY (`Microsoft.PowerShell.Commands.Management.dll-Help.xml`),
+    not after the module; PowerShell 7 finds it in
+    `<Documents>\PowerShell\Help\<culture>\`, while Windows PowerShell
+    5.1 takes the help of its in-box cmdlets from `$PSHOME` and did not
+    pick it up from the CurrentUser help folder at all. Never run
+    `Update-Help` for such a check: it rewrites existing HelpInfo files.
+    Copy into a NEW culture folder, and remove exactly that again.
+  - The Linux build measured here (WSL, pwsh 7.6) ships no about topics,
+    and runs with the invariant culture (`LANG=C.UTF-8`). A test names
+    no built-in about topic and sets a session culture itself.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace
@@ -294,6 +403,15 @@ before:
   (https://bsvn.github.io/Lmt.Commons/, built with DocFX): register every
   new page in `docs/toc.yml`, keep the Markdown ASCII-only, and note that
   the Docs workflow build fails on broken links or TOC errors.
+- In a comment-based help block, a wrapped line must never start with a
+  help keyword. The parser takes any line that begins with `.EXTERNALHELP`
+  (or `.LINK`, `.PARAMETER`, ...) as that directive. One sentence in the
+  help of Get-BsnHelp wrapped so that a line began with
+  `.EXTERNALHELP comment and ...`: the engine took the rest of the line as
+  an external help file, and Get-Help silently showed generated syntax
+  help instead, with an empty HelpUri. Each module's guard tests (the
+  HelpUri and the Synopsis of every public command) catch this; so does a
+  search for dot-word lines in the help blocks that are not keywords.
 
 ## CI / publishing
 

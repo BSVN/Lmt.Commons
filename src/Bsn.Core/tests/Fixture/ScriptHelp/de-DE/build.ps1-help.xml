@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<helpItems schema="maml" xmlns="http://schemas.microsoft.com/maml/2004/10">
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>build.ps1</command:name>
+      <maml:description>
+        <maml:para>DE-DE SCRIPT SYNOPSIS.</maml:para>
+      </maml:description>
+      <maml:copyright>
+        <maml:para />
+      </maml:copyright>
+      <dev:version />
+    </command:details>
+    <maml:description>
+      <maml:para>DE-DE SCRIPT BESCHREIBUNG.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>build.ps1</maml:name>
+      </command:syntaxItem>
+    </command:syntax>
+  </command:command>
+</helpItems>

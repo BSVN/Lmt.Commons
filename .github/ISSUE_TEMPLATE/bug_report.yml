@@ -17,6 +17,7 @@ body:
       label: Affected module
       options:
         - Bsn.Common
+        - Bsn.Core
         - Bsn.Host
         - Bsn.SystemManagement
         - Multiple / other

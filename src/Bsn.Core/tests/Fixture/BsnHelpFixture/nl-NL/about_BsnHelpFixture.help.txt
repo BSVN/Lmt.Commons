@@ -1,0 +1,12 @@
+TOPIC
+    about_BsnHelpFixture
+
+SHORT DESCRIPTION
+    NL-NL FIXTURE ONDERWERP. Testfixture voor Get-BsnHelp.
+
+LONG DESCRIPTION
+    NL-NL FIXTURE ONDERWERP, lange beschrijving. Dit onderwerp bestaat eenmaal
+    per UI-cultuur: het Engelse staat in en-US en draagt EN-US-markeringen.
+
+SEE ALSO
+    Get-BsnHelpFixtureItem

@@ -21,6 +21,7 @@ one command. Online help for every cmdlet lives at
 | Module                                            | Description                                                            | PowerShell Gallery |
 | ------------------------------------------------- | ---------------------------------------------------------------------- | ------------------ |
 | [Bsn.Common](src/Bsn.Common)                      | Shared helpers for the Bsn.* module family (`Get-BsnOperatingSystem`) | [![Bsn.Common](https://img.shields.io/powershellgallery/v/Bsn.Common.svg)](https://www.powershellgallery.com/packages/Bsn.Common/) |
+| [Bsn.Core](src/Bsn.Core)                          | `Get-Help` in a chosen UI culture (language): `Get-BsnHelp` wraps `Get-Help` and adds `-UICulture` | [![Bsn.Core](https://img.shields.io/powershellgallery/v/Bsn.Core.svg)](https://www.powershellgallery.com/packages/Bsn.Core/) |
 | [Bsn.Host](src/Bsn.Host)                          | Terminal session recording incl. TUI apps: `Start-`/`Stop-`/`Show-InteractiveTranscript` (asciicast v2/v3, optional GIF/WebM/MP4 render) | [![Bsn.Host](https://img.shields.io/powershellgallery/v/Bsn.Host.svg)](https://www.powershellgallery.com/packages/Bsn.Host/) |
 | [Bsn.SystemManagement](src/Bsn.SystemManagement)  | Cross-platform basic system management: sleep/hibernate (`Suspend-Computer`) | [![Bsn.SystemManagement](https://img.shields.io/powershellgallery/v/Bsn.SystemManagement.svg)](https://www.powershellgallery.com/packages/Bsn.SystemManagement/) |
 

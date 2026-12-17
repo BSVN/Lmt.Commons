@@ -1,0 +1,12 @@
+TOPIC
+    about_BsnHelpFixture
+
+SHORT DESCRIPTION
+    EN-US FIXTURE ABOUT TOPIC. Test fixture for Get-BsnHelp.
+
+LONG DESCRIPTION
+    EN-US FIXTURE ABOUT TOPIC, long description. This topic exists once per
+    UI culture: the Dutch one is in nl-NL and carries NL-NL markers.
+
+SEE ALSO
+    Get-BsnHelpFixtureItem

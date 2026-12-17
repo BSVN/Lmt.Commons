@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<helpItems schema="maml" xmlns="http://schemas.microsoft.com/maml/2004/10">
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Get-BsnHelpFixtureItem</command:name>
+      <maml:description>
+        <maml:para>NL-NL FIXTURE SYNOPSIS van Get-BsnHelpFixtureItem.</maml:para>
+      </maml:description>
+      <maml:copyright>
+        <maml:para />
+      </maml:copyright>
+      <command:verb>Get</command:verb>
+      <command:noun>BsnHelpFixtureItem</command:noun>
+      <dev:version />
+    </command:details>
+    <maml:description>
+      <maml:para>NL-NL FIXTURE BESCHRIJVING van Get-BsnHelpFixtureItem.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Get-BsnHelpFixtureItem</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named">
+          <maml:name>Name</maml:name>
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named">
+          <maml:name>Value</maml:name>
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter name="Name">
+        <maml:description>
+          <maml:para>NL-NL FIXTURE PARAMETERBESCHRIJVING van Name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+      </command:parameter>
+      <command:parameter name="Value">
+        <maml:description>
+          <maml:para>NL-NL FIXTURE PARAMETERBESCHRIJVING van Value.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+      </command:parameter>
+    </command:parameters>
+    <command:examples>
+      <command:example>
+        <maml:title>----------  NL-NL FIXTURE VOORBEELDTITEL  ----------</maml:title>
+        <maml:introduction>
+          <maml:para />
+        </maml:introduction>
+        <dev:code>Get-BsnHelpFixtureItem -Name voorbeeld</dev:code>
+        <dev:remarks>
+          <maml:para>NL-NL FIXTURE VOORBEELDOPMERKINGEN.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>NL-NL FIXTURE VERWANTE KOPPELING</maml:linkText>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+</helpItems>

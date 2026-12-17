@@ -102,6 +102,36 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **New module `Bsn.Core` with `Get-BsnHelp`**: Get-Help in a chosen UI
+  culture. `Get-BsnHelp` wraps the native `Get-Help` and adds
+  `-UICulture` (alias `-Language`), so help that a module or script
+  ships in another language can be read without changing the culture of
+  the session: `about_` topics and XML (MAML) help from culture folders,
+  falling back to the parent culture and then to en-US/en. Comment-based
+  help keeps its single language, and help has to exist for a culture:
+  at the time of writing, Microsoft publishes the help of the PowerShell
+  modules themselves in English only. `Get-BsnHelp` is the interim for
+  the `-UICulture` parameter proposed for `Get-Help` itself
+  ([PowerShell/PowerShell#28384](https://github.com/PowerShell/PowerShell/issues/28384)),
+  and the only way to get it on Windows PowerShell 5.1, which never
+  receives that change. Without `-UICulture` it is `Get-Help`. A
+  culture-specific lookup never switches the culture of the session,
+  because the help engine records the help file it resolved for a
+  command on the command object and reuses it on later lookups whatever
+  the culture is: an in-session switch returns stale help after the
+  first lookup and leaves native `Get-Help` serving the wrong language
+  for the rest of the session. The lookup runs in an isolated help
+  session per culture instead - a runspace in the same process, closed
+  on `Remove-Module`, rebuilt when a module that was imported from off
+  the module path is removed or imported again - and follows the
+  caller's current location. The help objects reach the caller with
+  every property `Get-Help` gives them. In a restricted language mode it
+  still imports and works like `Get-Help` without `-UICulture`;
+  `-UICulture` then says why it cannot switch. The module is
+  self-contained and has no RequiredModules. Covered on both editions in
+  CI by tests that run Windows PowerShell 5.1 in a child process, in a
+  normal and in a restricted session.
+  [#33](https://github.com/BSVN/Lmt.Commons/issues/33)
 - **Capture-time audit metadata in the cast header (the `bsn` block)**:
   `Start-InteractiveTranscript` stamps the session context into the
   recording at capture time - a GUID `session_id` minted when the
