@@ -14,10 +14,12 @@
     - Syslog: RFC 5424 lines (PRI = facility * 8 + severity, APP-NAME
       'bsn.host', PROCID = session id, MSGID = BSN_<EVENTTYPE>, private
       structured data with the correlation keys, MSG = compact canonical
-      JSON) sent over TLS (default), plain TCP or UDP; TCP/TLS frames use
-      RFC 6587 octet-counting framing. TLS and plain TCP/UDP: syslog
-      over UDP or unencrypted TCP is an explicit opt-in for lab
-      environments. Facility defaults to Local0 (16).
+      JSON) sent over UDP (default), plain TCP or TLS; TCP/TLS frames use
+      RFC 6587 octet-counting framing. The port follows the transport:
+      514 for UDP and TCP, 6514 for TLS. UDP and plain TCP send the
+      records as plaintext without delivery confirmation - point
+      production collectors at -Transport TLS. Facility defaults to
+      Local0 (16).
     - SplunkHec: batches of HEC event envelopes posted to the
       /services/collector/event endpoint (sourcetype defaults to
       'bsn:audit', dotted lowercase like 'bsn:audit:session' is the
@@ -57,11 +59,11 @@
     Syslog target: the syslog server host name or address.
 
 .PARAMETER Port
-    Syslog target: the server port (default 6514, the conventional
-    syslog-over-TLS port; plain TCP/UDP servers commonly use 514).
+    Syslog target: the server port. When omitted, the conventional port
+    of the chosen transport applies: 514 for UDP and TCP, 6514 for TLS.
 
 .PARAMETER Transport
-    Syslog target: TLS (default), TCP or UDP.
+    Syslog target: UDP (default), TCP or TLS.
 
 .PARAMETER Facility
     Syslog target: RFC 5424 facility, Local0 (default) through Local7 -
@@ -140,6 +142,12 @@
     Writes the local NDJSON audit log.
 
 .EXAMPLE
+    Export-BsnAuditLog -Path session01.cast -Target Syslog -Server log.lab
+
+    Forwards the audit records to log.lab as one UDP datagram per record
+    on port 514 (the Syslog target's defaults).
+
+.EXAMPLE
     Export-BsnAuditLog -Path session01.cast -Target Syslog -Server log.example -Port 6514 -Transport TLS -Facility Local0
 
     Forwards the audit records to a TLS syslog collector with RFC 6587
@@ -197,11 +205,14 @@ function Export-BsnAuditLog {
 
         [Parameter(ParameterSetName = 'Syslog')]
         [ValidateRange(1, 65535)]
-        [int]$Port = 6514,
+        # 0 marks the port as not supplied; begin resolves the conventional
+        # port of the chosen transport (514, or 6514 for TLS). A supplied
+        # 0 fails ValidateRange, so the placeholder can never leak.
+        [int]$Port = 0,
 
         [Parameter(ParameterSetName = 'Syslog')]
         [ValidateSet('TLS', 'TCP', 'UDP')]
-        [string]$Transport = 'TLS',
+        [string]$Transport = 'UDP',
 
         [Parameter(ParameterSetName = 'Syslog')]
         [ValidateSet('Local0', 'Local1', 'Local2', 'Local3', 'Local4', 'Local5', 'Local6', 'Local7')]
@@ -252,6 +263,11 @@ function Export-BsnAuditLog {
 
     begin {
         $inputCount = 0
+        # An omitted -Port takes the chosen transport's conventional one
+        # (resolved before the -WhatIf message is built).
+        if (-not $PSBoundParameters.ContainsKey('Port')) {
+            $Port = if ($Transport -eq 'TLS') { 6514 } else { 514 }
+        }
     }
 
     process {

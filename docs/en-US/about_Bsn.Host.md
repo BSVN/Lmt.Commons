@@ -66,7 +66,8 @@ machine-readable audit index - "the log is the index, the cast is the
 evidence". Canonical JSON records (`bsn.audit/1`: session open/close,
 input, output, resize, marker, summary; RFC 3339 UTC timestamps;
 `cast_sha256` + `event_index` + `offset_ms` per record) are exported to
-NDJSON, syslog (RFC 5424 with RFC 6587 framing, TLS by default), Splunk
+NDJSON, syslog (RFC 5424 with RFC 6587 framing, UDP by default with TLS
+for production collectors), Splunk
 HEC (HTTPS only, batched, optional ack) or the audit transcript. Input
 records are opt-in and masked by default; `-TranscriptPath` embeds
 `transcript_sha256` in every record so a SIEM hit resolves to the

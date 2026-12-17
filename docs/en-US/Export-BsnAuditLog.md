@@ -10,7 +10,7 @@ syslog (RFC 5424), Splunk HEC, or the readable audit transcript.
 
 ```powershell
 Export-BsnAuditLog -Path session01.cast -Target NDJSON   -OutPath session01.ndjson
-Export-BsnAuditLog -Path session01.cast -Target Syslog   -Server log.example -Port 6514 -Transport TLS -Facility Local0
+Export-BsnAuditLog -Path session01.cast -Target Syslog   -Server log.example
 Export-BsnAuditLog -Path session01.cast -Target SplunkHec -Uri https://splunk.example:8088 -Index audit -Sourcetype 'bsn:audit:session'
 Export-BsnAuditLog -Path session01.cast -Target Transcript -OutPath audit01.txt
 ```
@@ -40,9 +40,13 @@ the local sink every SIEM ingests.
   a **placeholder** - register a free IANA Private Enterprise Number and
   pass your own via `-StructuredDataId`.
 - MSG = compact canonical JSON; control bytes are JSON-escaped.
-- TCP/TLS frames use RFC 6587 octet-counting framing; UDP sends one
-  datagram per record. **TLS is the default** - plain TCP and UDP are
-  explicit opt-ins for lab environments.
+- Transports: **UDP is the default** - one datagram per record, to port
+  514. `-Transport TCP` sends the same lines over plain TCP and
+  `-Transport TLS` over an encrypted stream; TCP/TLS frames use RFC 6587
+  octet-counting framing. UDP and plain TCP send plaintext without
+  delivery confirmation - point production collectors at TLS.
+- `-Port` overrides the port; when omitted it follows the transport:
+  514 for UDP and TCP, 6514 for TLS.
 
 ### Splunk HEC
 

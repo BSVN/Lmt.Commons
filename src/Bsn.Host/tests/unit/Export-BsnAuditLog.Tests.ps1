@@ -199,7 +199,7 @@ Describe 'Export-BsnAuditLog -Target Transcript' {
 }
 
 Describe 'Export-BsnAuditLog -Target Syslog' {
-    It 'sends RFC 5424 frames over TLS by default' {
+    It 'sends RFC 5424 frames over UDP by default, on port 514' {
         $script:syslogCapture = $null
         Mock Send-BsnAuditSyslog -ModuleName Bsn.Host -MockWith {
             param($Frames, $Server, $Port, $Transport)
@@ -215,13 +215,41 @@ Describe 'Export-BsnAuditLog -Target Syslog' {
         Export-BsnAuditLog -Path $script:ExportCastPath -Target Syslog -Server 'log.example' -IncludeInput -IncludeOutput
 
         $script:syslogCapture.Server | Should -Be 'log.example'
-        $script:syslogCapture.Port | Should -Be 6514
-        $script:syslogCapture.Transport | Should -Be 'TLS'
+        $script:syslogCapture.Transport | Should -Be 'UDP'
+        $script:syslogCapture.Port | Should -Be 514
         $script:syslogCapture.Frames.Count | Should -Be 6
         $script:syslogCapture.Frames[0] | Should -BeLike '<133>1 * BSN_SESSION_OPEN *'
         $script:syslogCapture.Frames[1] | Should -BeLike '<134>1 * BSN_SESSION_OUTPUT *'
         $script:syslogCapture.Frames[2] | Should -BeLike '<134>1 * BSN_SESSION_INPUT *'
         Should -Invoke Send-BsnAuditSyslog -ModuleName Bsn.Host -Times 1 -Exactly
+    }
+
+    It 'defaults the port to the chosen transport when -Port is omitted' {
+        $script:syslogCapture = $null
+        Mock Send-BsnAuditSyslog -ModuleName Bsn.Host -MockWith {
+            param($Port, $Transport)
+            $script:syslogCapture = @{ Port = $Port; Transport = $Transport }
+        }
+
+        Export-BsnAuditLog -Path $script:ExportCastPath -Target Syslog -Server 'log.example' -Transport TLS
+        $script:syslogCapture.Transport | Should -Be 'TLS'
+        $script:syslogCapture.Port | Should -Be 6514
+
+        Export-BsnAuditLog -Path $script:ExportCastPath -Target Syslog -Server 'log.example' -Transport TCP
+        $script:syslogCapture.Transport | Should -Be 'TCP'
+        $script:syslogCapture.Port | Should -Be 514
+    }
+
+    It 'honours an explicit port that differs from the transport default' {
+        $script:syslogCapture = $null
+        Mock Send-BsnAuditSyslog -ModuleName Bsn.Host -MockWith {
+            param($Port, $Transport)
+            $script:syslogCapture = @{ Port = $Port; Transport = $Transport }
+        }
+
+        Export-BsnAuditLog -Path $script:ExportCastPath -Target Syslog -Server 'log.example' -Port 6514 -Transport UDP
+        $script:syslogCapture.Transport | Should -Be 'UDP'
+        $script:syslogCapture.Port | Should -Be 6514
     }
 
     It 'threads the transport, port and facility through' {
