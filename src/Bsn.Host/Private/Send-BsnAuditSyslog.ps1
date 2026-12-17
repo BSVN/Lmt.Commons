@@ -7,10 +7,12 @@
     record logic, only sockets. One call opens the connection, sends every
     frame and closes it:
 
-    - TLS (default): TcpClient + SslStream (RFC 5425), identical API on
-      Windows PowerShell 5.1 and PowerShell 7.
-    - TCP: plain TCP, explicit opt-in for lab environments.
-    - UDP: one datagram per frame, explicit opt-in for lab environments.
+    - UDP: one datagram per frame - the Syslog target's default
+      transport.
+    - TCP: plain TCP, RFC 6587 octet-counting framing.
+    - TLS: TcpClient + SslStream (RFC 5425), identical API on
+      Windows PowerShell 5.1 and PowerShell 7 - the encrypted option for
+      production collectors.
 
     TCP and TLS frames carry RFC 6587 octet-counting framing (byte count,
     a single space, then the message) - the only reliable framing on
@@ -32,8 +34,9 @@ function Send-BsnAuditSyslog {
         [ValidateRange(1, 65535)]
         [int]$Port,
 
+        [Parameter(Mandatory = $true)]
         [ValidateSet('TLS', 'TCP', 'UDP')]
-        [string]$Transport = 'TLS'
+        [string]$Transport
     )
 
     $utf8 = [System.Text.Encoding]::UTF8
