@@ -6,6 +6,24 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The version switcher of the online help site is now the built-in
+  selector of the DocFX modern template (shipped in docfx 2.82.0,
+  resolving our feature request dotnet/docfx#11210) instead of a
+  hand-injected footer script: it reads `versions.json` at the site root
+  (the manifest the build already generated, same shape), detects the
+  current version by longest URL prefix (stable release at the root,
+  others in subfolders), navigates to the same page when it exists in
+  the target version - probing the target with a page request where the
+  version never had the page, so readers land on the nearest page
+  instead of a 404 (the `pages.json` page-list optimization from the
+  same feature ships in a later docfx release) - and renders as a
+  first-class navbar dropdown.
+  Enabled through the new `docs/template` custom template layer;
+  the footer switcher strip is gone.
+  [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
+
 ### Fixed
 
 - The versioned docs deployment no longer times out: DocFX source maps
