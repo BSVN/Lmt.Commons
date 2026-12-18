@@ -42,8 +42,12 @@ if ($tagList.Count -gt 0) {
 
 $buildScript = Join-Path -Path $PSScriptRoot -ChildPath 'Build-DocsSite.ps1'
 
+# The main set is the checked-out tree: main itself on a push or a
+# release, and the merge commit of the pull request in the gate, so the
+# gate builds the pages the pull request changes. (Built from origin/main,
+# it only ever checked the tooling against the base branch's content.)
 Write-Host 'Building docs for main -> site/main'
-& $buildScript -Ref 'origin/main' -OutputDir (Join-Path $siteRoot 'main') `
+& $buildScript -Ref 'HEAD' -OutputDir (Join-Path $siteRoot 'main') `
     -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath -VersionPath 'main'
 
 if ($MainOnly) {

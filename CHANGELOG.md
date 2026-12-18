@@ -26,9 +26,13 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Three defects of the docs tooling and of two about topics, found while
+- Four defects of the docs tooling and of two about topics, found while
   adding the Persian culture
   ([#48](https://github.com/BSVN/Lmt.Commons/issues/48)):
+  - The Docs check of a pull request did not build the pages of the pull
+    request: the main set was built from `origin/main`, so the gate only
+    ever checked the tooling against the base branch. It now builds the
+    checked-out tree, which is the merge commit of the pull request.
   - The hand-written home page `docs/index.md` never reached the deployed
     site: the build extracted only `docs/en-US` from a ref, so every
     version, `main` included, showed the synthesized home page. A version

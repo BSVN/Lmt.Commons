@@ -468,11 +468,13 @@ before:
   release, added automatically when a release is published. Each version
   holds its cultures side by side (`/en-US/`, `/fa-IR/`) as its ref has
   them. Builds run through `tools/Build-AllDocs.ps1` (orchestration) and
-  `tools/Build-DocsSite.ps1` (single version); the navigation template is
-  pruned to the pages that exist at each ref, a version takes the
-  `docs/index.md` of its ref as its home page, and refs older than the
-  site get one synthesized from the navigation, so old tags build cleanly
-  without their own tooling.
+  `tools/Build-DocsSite.ps1` (single version); the main set is the
+  checked-out tree (the merge commit of a pull request in the gate, so
+  the gate builds the pages the pull request changes), the navigation
+  template is pruned to the pages that exist at each ref, a version takes
+  the `docs/index.md` of its ref as its home page, and refs older than
+  the site get one synthesized from the navigation, so old tags build
+  cleanly without their own tooling.
 - CodeQL (`.github/workflows/CodeQL.yml`) analyzes the C# interop code
   (manual build mode: the repo has no .sln, so the workflow builds each
   csproj explicitly) on pushes/PRs to main plus a weekly schedule.
