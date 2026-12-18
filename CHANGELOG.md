@@ -6,120 +6,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-
-- The version switcher of the online help site is now the built-in
-  selector of the DocFX modern template (shipped in docfx 2.82.0,
-  resolving our feature request dotnet/docfx#11210) instead of a
-  hand-injected footer script: it reads `versions.json` at the site root
-  (the manifest the build already generated, same shape), detects the
-  current version by longest URL prefix (stable release at the root,
-  others in subfolders), navigates to the same page when it exists in
-  the target version - probing the target with a page request where the
-  version never had the page, so readers land on the nearest page
-  instead of a 404 (the `pages.json` page-list optimization from the
-  same feature ships in a later docfx release) - and renders as a
-  first-class navbar dropdown.
-  Enabled through the new `docs/template` custom template layer;
-  the footer switcher strip is gone.
-  [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
-
-### Fixed
-
-- Four defects of the docs tooling and of two about topics, found while
-  adding the Persian culture
-  ([#48](https://github.com/BSVN/Lmt.Commons/issues/48)):
-  - The Docs check of a pull request did not build the pages of the pull
-    request: the main set was built from `origin/main`, so the gate only
-    ever checked the tooling against the base branch. It now builds the
-    checked-out tree, which is the merge commit of the pull request.
-  - The hand-written home page `docs/index.md` never reached the deployed
-    site: the build extracted only `docs/en-US` from a ref, so every
-    version, `main` included, showed the synthesized home page. A version
-    now takes the `docs/index.md` of its ref as its home page; refs older
-    than the site still get the synthesized one.
-  - A broken link did not fail the Docs workflow: docfx 2.82 ignores
-    `build.warningsAsErrors` when it is read from docfx.json. The build
-    script now passes `--warningsAsErrors` on the command line. A page
-    missing from `docs/toc.yml` raises no DocFX message at all, even with
-    that flag; the tests of Bsn.Core check the navigation for that.
-  - The synopsis of `about_Bsn.Host` and `about_Bsn.SystemManagement` was
-    cut mid-sentence. The synopsis of an about topic is line 5 of its
-    file and line 5 alone, and both topics wrapped the short description
-    onto a second line.
-- The versioned docs deployment no longer times out: DocFX source maps
-  (~138 MB of the ~211 MB site) are now stripped from the build output
-  (the site drops to ~73 MB), and the GitHub Pages deploy step's polling
-  window is raised to 30 minutes to absorb the slower backend processing
-  of a multi-version site.
-  [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
-
-- Playback of TUI recordings no longer leaves garbage like
-  `[4;600;1200t` typed at the prompt (issue #20). Root cause: recorded
-  TUI applications query the terminal they are attached to - XTWINOPS
-  pixel-size requests (`ESC[14t`), DSR cursor-position requests
-  (`ESC[6n`), device attributes, kitty keyboard protocol queries
-  (`ESC[?u`), XTVERSION (`ESC[>0q`) and OSC default-color queries
-  (`ESC]11;?`) - and those queries were captured into the cast. Any
-  player re-broadcasts them; the real terminal writes its answers into
-  the console input buffer, where PSReadLine consumes them as typed
-  text. Fixed at the root, in the recorder: `CastWriter` now streams
-  output through a stateful `TerminalQueryFilter` that drops
-  response-eliciting sequences at CAPTURE time (the filter state
-  persists across chunk boundaries, so sequences split across reads are
-  filtered correctly; a truncated trailing sequence is flushed verbatim
-  at the end of the stream). The same filtering is applied by
-  `ConvertTo-BsnAsciicast` for Unix `script(1)` conversions, so casts
-  from both engines are query-free by construction. Set forms, answers
-  and ordinary content are preserved: SGR, cursor movement, alternate
-  screen, OSC titles, XTWINOPS SET forms (`CSI 4;height;width t`),
-  kitty push/pop, DECSCUSR and DECRPM answers.
-  [#20](https://github.com/BSVN/Lmt.Commons/issues/20)
-- **Every recording on Ubuntu 24.04 and 26.04 (util-linux 2.39 / 2.41)
-  came back empty**: the script(1) engine combined `--log-out <file>`
-  with a trailing positional typescript file (`/dev/null`), which
-  util-linux 2.39 rejects with "unexpected number of arguments" - the
-  recording process exited immediately and produced a 0-event cast.
-  (Ubuntu 22.04 / util-linux 2.37 accepts both shapes; Ubuntu 20.04 /
-  2.34 has no `--log-timing` at all and uses the approximated-timing
-  branch, so it was never affected.) The engine now **probes the
-  installed script(1) binary** once with a no-op child and picks the
-  invocation shape it accepts - the historically tested positional form
-  where supported, the options-only form where not - so no util-linux
-  version string parsing is involved and future releases are handled by
-  the same probe. Found while verifying WSL2/Ubuntu 26.04 end to end:
-  `echo`-level recordings now capture markers, kernel release and zero
-  U+FFFD.
-- **Linux/macOS: a recorded command that contains quotes could not be
-  recorded.** The Unix engine handed the command to `script(1)` inside a
-  quoted argument string, so a quote, a pipe or an ampersand in `-Command`
-  broke the invocation ("unexpected number of arguments") and left a cast
-  without events. The command is now passed as one argument, exactly as
-  given.
-- **Linux: recordings were mistimed and carried script(1)'s own
-  messages.** util-linux's `script` writes a "Script started on" line and
-  a "Script done on" line into its log, around the session's output, and
-  its timing log covers only that output. The converter paired the timing
-  with the log from its first byte, which timed the start message and
-  left the whole session as one untimed block at the end of the cast - a
-  long session replayed as nothing, then everything at once. The messages
-  are left out and the session is timed as it happened; transcripts no
-  longer begin with "Script started on ...".
-- **macOS: a stopped recording could lose up to 30 seconds.** BSD
-  `script` flushes its log every 30 seconds by default, and the engine
-  kills it on a stop request; the log is now flushed after every write.
-- **macOS: a recording made without a terminal began with a stray
-  `^D`.** When its input is at its end - in CI, from a scheduled job -
-  BSD `script` sends the end-of-file character into the session, and the
-  terminal echoes it into the recording. The engine now gives `script` an
-  input pipe that stays open when the caller has no terminal.
-- The Unix system tests now run on the Linux and macOS CI runners, which
-  previously skipped all but two of them: the truth-table check, the
-  session and stop tests, the 60,000-character multi-byte burst, the vim
-  TUI recording and the metacharacter recording, plus the cross-checks
-  against asciinema and tmux (CI now installs both on macOS). Unit tests
-  drive the engine through both `script(1)` flavours, util-linux's and
-  BSD's, with shell shims on every Unix runner.
+## [Bsn.Host 0.3.0] - 2026-12-19
 
 ### Added
 
@@ -146,36 +33,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   topics, their lookup through `Get-BsnHelp`, the page header and the
   navigation of the site.
   [#48](https://github.com/BSVN/Lmt.Commons/issues/48)
-- **New module `Bsn.Core` with `Get-BsnHelp`**: Get-Help in a chosen UI
-  culture. `Get-BsnHelp` wraps the native `Get-Help` and adds
-  `-UICulture` (alias `-Language`), so help that a module or script
-  ships in another language can be read without changing the culture of
-  the session: `about_` topics and XML (MAML) help from culture folders,
-  falling back to the parent culture and then to en-US/en. Comment-based
-  help keeps its single language, and help has to exist for a culture:
-  at the time of writing, Microsoft publishes the help of the PowerShell
-  modules themselves in English only. `Get-BsnHelp` is the interim for
-  the `-UICulture` parameter proposed for `Get-Help` itself
-  ([PowerShell/PowerShell#28384](https://github.com/PowerShell/PowerShell/issues/28384)),
-  and the only way to get it on Windows PowerShell 5.1, which never
-  receives that change. Without `-UICulture` it is `Get-Help`. A
-  culture-specific lookup never switches the culture of the session,
-  because the help engine records the help file it resolved for a
-  command on the command object and reuses it on later lookups whatever
-  the culture is: an in-session switch returns stale help after the
-  first lookup and leaves native `Get-Help` serving the wrong language
-  for the rest of the session. The lookup runs in an isolated help
-  session per culture instead - a runspace in the same process, closed
-  on `Remove-Module`, rebuilt when a module that was imported from off
-  the module path is removed or imported again - and follows the
-  caller's current location. The help objects reach the caller with
-  every property `Get-Help` gives them. In a restricted language mode it
-  still imports and works like `Get-Help` without `-UICulture`;
-  `-UICulture` then says why it cannot switch. The module is
-  self-contained and has no RequiredModules. Covered on both editions in
-  CI by tests that run Windows PowerShell 5.1 in a child process, in a
-  normal and in a restricted session.
-  [#33](https://github.com/BSVN/Lmt.Commons/issues/33)
+
 - **`Show-InteractiveTranscript` gains an optional playback player**, every
   feature an explicit opt-in while the default stays the raw, byte-for-byte
   replay with the recorded timing (no key read, no status drawn - CI,
@@ -224,6 +82,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
     module topic) and the quick start carry the player in both
     cultures.
   [#19](https://github.com/BSVN/Lmt.Commons/issues/19)
+
 - **Capture-time audit metadata in the cast header (the `bsn` block)**:
   `Start-InteractiveTranscript` stamps the session context into the
   recording at capture time - a GUID `session_id` minted when the
@@ -241,6 +100,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   interop assembly: `Start-InteractiveTranscript` creates it, the engine
   wrappers pass it on as `-AuditMetadata`, and the cast writer both
   engines share writes it into the header.
+
 - `ConvertTo-BsnAuditRecord` and `Export-BsnAuditLog`: structured audit
   export of recordings - the machine-readable index of the recorded
   evidence ("the log is the index, the cast is the evidence"), issue
@@ -264,6 +124,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   `-WhatIf`/`-Confirm`; forwarder failures are loud terminating errors.
   Transports are thin and fully mocked in tests - no network in CI.
   [#21](https://github.com/BSVN/Lmt.Commons/issues/21)
+
 - `ConvertTo-BsnTranscript`: converts an asciicast (.cast) recording
   into a Start-Transcript-style plain-text transcript - the readable,
   auditor-facing rendering of the recorded evidence (issue #22). The
@@ -286,29 +147,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   PowerShell editions (`-Encoding` switches it); `-OutPath` writes the
   file, the pipeline emits the transcript text.
   [#22](https://github.com/BSVN/Lmt.Commons/issues/22)
-- `Suspend-Computer -After <seconds>`: suspends the target after a delay
-  counted on the target computer (default 0 = immediate). Works locally
-  and over PowerShell remoting without installing the module remotely;
-  press Ctrl+C during the countdown to cancel a pending suspension.
-  [#17](https://github.com/BSVN/Lmt.Commons/issues/17)
-- A C# unit test project (`src/Bsn.Host/tests/csharp`, NUnit +
-  coverlet) covering the capture-time query filter: every query family
-  dropped, set forms/answers preserved, sequences split across chunk
-  boundaries handled, end-of-stream flush semantics. Run through the
-  build's Test task with Cobertura coverage uploaded to Codecov (flag
-  `csharp`); the C# sources that cannot be unit tested are explicitly
-  ignored in `codecov.yml`.
-- A CI-runnable Linux/macOS system test for `-Command` recordings via
-  the script(1) engine - the engine's first end-to-end CI coverage. It
-  asserts markers, kernel name and zero U+FFFD in the cast, and pins
-  the invocation-compatibility regression.
-- Unit tests for the invocation probe with fake script(1) binaries
-  (accepting/rejecting), covering both invocation shapes.
-- CI matrix: adds a pinned `ubuntu-24.04` image alongside
-  `ubuntu-latest` (26.04) so two util-linux generations exercise the
-  script(1) engine on every pull request.
-- Show-InteractiveTranscript follows the same restore discipline for
-  playback writes (from 0.2.3) - unchanged here.
+
 - An online help site for the whole `Bsn.*` family at
   https://bsvn.github.io/Lmt.Commons/ (issue #29): the
   `docs/en-US/*.md` artifacts are built with DocFX (pinned in
@@ -317,6 +156,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   workflow on pushes to `main`; pull requests touching `docs/` run the
   same build gate.
   [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
+
 - Completed the per-cmdlet online-help artifacts:
   `docs/en-US/Show-InteractiveTranscript.md`,
   `docs/en-US/Stop-InteractiveTranscript.md` and
@@ -325,11 +165,13 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   home. `Start-InteractiveTranscript.md` is retitled from the old
   module-overview heading to the cmdlet name.
   [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
+
 - `Get-Help <cmdlet> -Online` now opens the cmdlet's page on the online
   help site: every public cmdlet carries a HelpUri derived from its
   comment-based help (`.LINK` section), and guard tests in each module
   keep the HelpUris in sync with the site URLs.
   [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
+
 - Versioned documentation: the site hosts one docs set per release tag
   plus `main`. The site root always serves the latest release (so the
   `/en-US/<Cmdlet>.html` HelpUri targets stay stable and version-correct
@@ -346,26 +188,236 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The version switcher of the online help site is now the built-in
+  selector of the DocFX modern template (shipped in docfx 2.82.0,
+  resolving our feature request dotnet/docfx#11210) instead of a
+  hand-injected footer script: it reads `versions.json` at the site root
+  (the manifest the build already generated, same shape), detects the
+  current version by longest URL prefix (stable release at the root,
+  others in subfolders), navigates to the same page when it exists in
+  the target version - probing the target with a page request where the
+  version never had the page, so readers land on the nearest page
+  instead of a 404 (the `pages.json` page-list optimization from the
+  same feature ships in a later docfx release) - and renders as a
+  first-class navbar dropdown.
+  Enabled through the new `docs/template` custom template layer;
+  the footer switcher strip is gone.
+  [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
+
 - **The build no longer lets a failed test through when Pester cannot
   write its report.** When a failure message holds a character that XML
   cannot carry (recorded terminal output does), Pester's NUnit report
   fails to export and `Invoke-Pester` returns nothing; the build then
   counted no failures and printed an empty "test(s) passed". The Test task
   now treats a missing result and a module without tests as failures.
+
 - **Recording on PowerShell 7 now needs PowerShell 7.6 or later.** The
   module writes cast files with a .NET library that PowerShell 7 supplies
   itself, and PowerShell 7.0 to 7.5 carry a copy that is too old for it.
   On those releases `Start-InteractiveTranscript` fails before anything is
   recorded, with a message that says why; the cmdlets that read, play and
   convert recordings keep working. Windows PowerShell 5.1 is not affected.
+
 - Cast files are written as compact JSON: `[0.5,"o","x"]` instead of
   `[0.5, "o", "x"]`, and control characters as `\u001B` rather than
   `\u001b`. The content is the same and every asciicast reader accepts
   it; recordings from the Windows and the Unix engine are now alike in
   structure and escaping.
+
 - The Bsn.Host package grows by about 1.3 MB: it now carries the .NET
   assemblies of that library, listed in the module's
   `THIRD-PARTY-NOTICES.txt`.
+
+### Fixed
+
+- **Linux/macOS: a recorded command that contains quotes could not be
+  recorded.** The Unix engine handed the command to `script(1)` inside a
+  quoted argument string, so a quote, a pipe or an ampersand in `-Command`
+  broke the invocation ("unexpected number of arguments") and left a cast
+  without events. The command is now passed as one argument, exactly as
+  given.
+
+- **Linux: recordings were mistimed and carried script(1)'s own
+  messages.** util-linux's `script` writes a "Script started on" line and
+  a "Script done on" line into its log, around the session's output, and
+  its timing log covers only that output. The converter paired the timing
+  with the log from its first byte, which timed the start message and
+  left the whole session as one untimed block at the end of the cast - a
+  long session replayed as nothing, then everything at once. The messages
+  are left out and the session is timed as it happened; transcripts no
+  longer begin with "Script started on ...".
+
+- **macOS: a stopped recording could lose up to 30 seconds.** BSD
+  `script` flushes its log every 30 seconds by default, and the engine
+  kills it on a stop request; the log is now flushed after every write.
+
+- **macOS: a recording made without a terminal began with a stray
+  `^D`.** When its input is at its end - in CI, from a scheduled job -
+  BSD `script` sends the end-of-file character into the session, and the
+  terminal echoes it into the recording. The engine now gives `script` an
+  input pipe that stays open when the caller has no terminal.
+
+- The Unix system tests now run on the Linux and macOS CI runners, which
+  previously skipped all but two of them: the truth-table check, the
+  session and stop tests, the 60,000-character multi-byte burst, the vim
+  TUI recording and the metacharacter recording, plus the cross-checks
+  against asciinema and tmux (CI now installs both on macOS). Unit tests
+  drive the engine through both `script(1)` flavours, util-linux's and
+  BSD's, with shell shims on every Unix runner.
+
+- Four defects of the docs tooling and of two about topics, found while
+  adding the Persian culture
+  ([#48](https://github.com/BSVN/Lmt.Commons/issues/48)):
+  - The Docs check of a pull request did not build the pages of the pull
+    request: the main set was built from `origin/main`, so the gate only
+    ever checked the tooling against the base branch. It now builds the
+    checked-out tree, which is the merge commit of the pull request.
+  - The hand-written home page `docs/index.md` never reached the deployed
+    site: the build extracted only `docs/en-US` from a ref, so every
+    version, `main` included, showed the synthesized home page. A version
+    now takes the `docs/index.md` of its ref as its home page; refs older
+    than the site still get the synthesized one.
+  - A broken link did not fail the Docs workflow: docfx 2.82 ignores
+    `build.warningsAsErrors` when it is read from docfx.json. The build
+    script now passes `--warningsAsErrors` on the command line. A page
+    missing from `docs/toc.yml` raises no DocFX message at all, even with
+    that flag; the tests of Bsn.Core check the navigation for that.
+  - The synopsis of `about_Bsn.Host` and `about_Bsn.SystemManagement` was
+    cut mid-sentence. The synopsis of an about topic is line 5 of its
+    file and line 5 alone, and both topics wrapped the short description
+    onto a second line.
+
+- The versioned docs deployment no longer times out: DocFX source maps
+  (~138 MB of the ~211 MB site) are now stripped from the build output
+  (the site drops to ~73 MB), and the GitHub Pages deploy step's polling
+  window is raised to 30 minutes to absorb the slower backend processing
+  of a multi-version site.
+  [#29](https://github.com/BSVN/Lmt.Commons/issues/29)
+
+## [Bsn.Core 0.1.0] - 2026-12-19
+
+### Added
+
+- **New module `Bsn.Core` with `Get-BsnHelp`**: Get-Help in a chosen UI
+  culture. `Get-BsnHelp` wraps the native `Get-Help` and adds
+  `-UICulture` (alias `-Language`), so help that a module or script
+  ships in another language can be read without changing the culture of
+  the session: `about_` topics and XML (MAML) help from culture folders,
+  falling back to the parent culture and then to en-US/en. Comment-based
+  help keeps its single language, and help has to exist for a culture:
+  at the time of writing, Microsoft publishes the help of the PowerShell
+  modules themselves in English only. `Get-BsnHelp` is the interim for
+  the `-UICulture` parameter proposed for `Get-Help` itself
+  ([PowerShell/PowerShell#28384](https://github.com/PowerShell/PowerShell/issues/28384)),
+  and the only way to get it on Windows PowerShell 5.1, which never
+  receives that change. Without `-UICulture` it is `Get-Help`. A
+  culture-specific lookup never switches the culture of the session,
+  because the help engine records the help file it resolved for a
+  command on the command object and reuses it on later lookups whatever
+  the culture is: an in-session switch returns stale help after the
+  first lookup and leaves native `Get-Help` serving the wrong language
+  for the rest of the session. The lookup runs in an isolated help
+  session per culture instead - a runspace in the same process, closed
+  on `Remove-Module`, rebuilt when a module that was imported from off
+  the module path is removed or imported again - and follows the
+  caller's current location. The help objects reach the caller with
+  every property `Get-Help` gives them. In a restricted language mode it
+  still imports and works like `Get-Help` without `-UICulture`;
+  `-UICulture` then says why it cannot switch. The module is
+  self-contained and has no RequiredModules. Covered on both editions in
+  CI by tests that run Windows PowerShell 5.1 in a child process, in a
+  normal and in a restricted session.
+  [#33](https://github.com/BSVN/Lmt.Commons/issues/33)
+
+## [Bsn.SystemManagement 0.3.0] - 2026-12-19
+
+### Added
+
+- `Suspend-Computer -After <seconds>`: suspends the target after a delay
+  counted on the target computer (default 0 = immediate). Works locally
+  and over PowerShell remoting without installing the module remotely;
+  press Ctrl+C during the countdown to cancel a pending suspension.
+  [#17](https://github.com/BSVN/Lmt.Commons/issues/17)
+
+- The help changes listed under Bsn.Host 0.3.0 apply to this module as
+  well: its about topic ships in Persian, and `Suspend-Computer` opens
+  its page on the online help site with `Get-Help -Online`. Nothing else
+  in the module changed.
+
+## [Bsn.Common 0.1.2] - 2026-12-19
+
+### Added
+
+- The help changes listed under Bsn.Host 0.3.0: `Get-BsnOperatingSystem`
+  opens its page on the online help site with `Get-Help -Online`
+  ([#29](https://github.com/BSVN/Lmt.Commons/issues/29)), and the module
+  ships its `about_Bsn.Common` topic in Persian
+  ([#48](https://github.com/BSVN/Lmt.Commons/issues/48)). No functional
+  change.
+
+## [Bsn.Host 0.2.4] - 2026-11-08
+
+### Fixed
+
+- Playback of TUI recordings no longer leaves garbage like
+  `[4;600;1200t` typed at the prompt (issue #20). Root cause: recorded
+  TUI applications query the terminal they are attached to - XTWINOPS
+  pixel-size requests (`ESC[14t`), DSR cursor-position requests
+  (`ESC[6n`), device attributes, kitty keyboard protocol queries
+  (`ESC[?u`), XTVERSION (`ESC[>0q`) and OSC default-color queries
+  (`ESC]11;?`) - and those queries were captured into the cast. Any
+  player re-broadcasts them; the real terminal writes its answers into
+  the console input buffer, where PSReadLine consumes them as typed
+  text. Fixed at the root, in the recorder: `CastWriter` now streams
+  output through a stateful `TerminalQueryFilter` that drops
+  response-eliciting sequences at CAPTURE time (the filter state
+  persists across chunk boundaries, so sequences split across reads are
+  filtered correctly; a truncated trailing sequence is flushed verbatim
+  at the end of the stream). The same filtering is applied by
+  `ConvertTo-BsnAsciicast` for Unix `script(1)` conversions, so casts
+  from both engines are query-free by construction. Set forms, answers
+  and ordinary content are preserved: SGR, cursor movement, alternate
+  screen, OSC titles, XTWINOPS SET forms (`CSI 4;height;width t`),
+  kitty push/pop, DECSCUSR and DECRPM answers.
+  [#20](https://github.com/BSVN/Lmt.Commons/issues/20)
+
+- **Every recording on Ubuntu 24.04 and 26.04 (util-linux 2.39 / 2.41)
+  came back empty**: the script(1) engine combined `--log-out <file>`
+  with a trailing positional typescript file (`/dev/null`), which
+  util-linux 2.39 rejects with "unexpected number of arguments" - the
+  recording process exited immediately and produced a 0-event cast.
+  (Ubuntu 22.04 / util-linux 2.37 accepts both shapes; Ubuntu 20.04 /
+  2.34 has no `--log-timing` at all and uses the approximated-timing
+  branch, so it was never affected.) The engine now **probes the
+  installed script(1) binary** once with a no-op child and picks the
+  invocation shape it accepts - the historically tested positional form
+  where supported, the options-only form where not - so no util-linux
+  version string parsing is involved and future releases are handled by
+  the same probe. Found while verifying WSL2/Ubuntu 26.04 end to end:
+  `echo`-level recordings now capture markers, kernel release and zero
+  U+FFFD.
+
+### Added
+
+- A C# unit test project (`src/Bsn.Host/tests/csharp`, NUnit +
+  coverlet) covering the capture-time query filter: every query family
+  dropped, set forms/answers preserved, sequences split across chunk
+  boundaries handled, end-of-stream flush semantics. Run through the
+  build's Test task with Cobertura coverage uploaded to Codecov (flag
+  `csharp`); the C# sources that cannot be unit tested are explicitly
+  ignored in `codecov.yml`.
+
+- A CI-runnable Linux/macOS system test for `-Command` recordings via
+  the script(1) engine - the engine's first end-to-end CI coverage. It
+  asserts markers, kernel name and zero U+FFFD in the cast, and pins
+  the invocation-compatibility regression.
+
+- Unit tests for the invocation probe with fake script(1) binaries
+  (accepting/rejecting), covering both invocation shapes.
+
+- CI matrix: adds a pinned `ubuntu-24.04` image alongside
+  `ubuntu-latest` (26.04) so two util-linux generations exercise the
+  script(1) engine on every pull request.
 
 ## [Bsn.Host 0.2.3] - 2026-11-07
 

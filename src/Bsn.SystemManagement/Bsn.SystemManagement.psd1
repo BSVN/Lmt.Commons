@@ -1,6 +1,6 @@
 @{
     RootModule = 'Bsn.SystemManagement.psm1'
-    ModuleVersion = '0.2.1'
+    ModuleVersion = '0.3.0'
     GUID = 'b7d64e3a-2f4e-4f8a-9a1d-3c5e7a9b1f02'
     Author = 'BSVN'
     CompanyName = 'BSVN'
@@ -21,7 +21,7 @@
             Tags = @('System', 'Management', 'Power', 'Sleep', 'Hibernate', 'Suspend', 'CrossPlatform', 'Windows', 'Linux', 'macOS', 'BSVN', 'Lmt')
             LicenseUri = 'https://github.com/BSVN/Lmt.Commons/blob/main/LICENSE'
             ProjectUri = 'https://github.com/BSVN/Lmt.Commons'
-            ReleaseNotes = 'Interop assembly loading is now managed by the module loader (via Bsn.Common 0.1.1): re-importing with Import-Module -Force reuses the already-loaded assembly, and importing after Update-Module fails with clear guidance instead of a raw FileLoadException (a session restart is still required to switch assembly versions). The interop assembly now carries the module version as its assembly version. Suspend-Computer behavior is unchanged. See https://github.com/BSVN/Lmt.Commons/blob/main/CHANGELOG.md and issue #15.'
+            ReleaseNotes = 'Feature release. Suspend-Computer gains -After <seconds>: suspends the target after a delay counted on the target computer (default 0 = immediate), locally and over PowerShell remoting, with Ctrl+C cancelling a pending suspension (issue #17). The module also ships its about topic in Persian (fa-IR) and the online help link of Suspend-Computer (Get-Help -Online). See https://github.com/BSVN/Lmt.Commons/blob/main/CHANGELOG.md.'
         }
     }
 }
