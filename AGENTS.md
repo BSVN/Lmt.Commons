@@ -401,7 +401,9 @@ before:
   and `docs/en-US/<Cmdlet>.md`. Update all three together. The
   `docs/en-US/*.md` pages also power the online help site
   (https://bsvn.github.io/Lmt.Commons/, built with DocFX): register every
-  new page in `docs/toc.yml`, keep the English Markdown ASCII-only, and
+  new page in the `toc.yml` of its folder (`docs/toc.yml` for the root and
+  the `en-US` pages, `docs/fa-IR/toc.yml` for the Persian ones), keep the
+  English Markdown ASCII-only, and
   read the DocFX notes under "Docs" below for what its build does and does
   not fail on.
 - The help ships in two cultures, `en-US` and `fa-IR` (Persian, issue #48),
@@ -470,7 +472,8 @@ before:
   them. Builds run through `tools/Build-AllDocs.ps1` (orchestration) and
   `tools/Build-DocsSite.ps1` (single version); the main set is the
   checked-out tree (the merge commit of a pull request in the gate, so
-  the gate builds the pages the pull request changes), the navigation
+  the gate builds the pages the pull request changes), each culture
+  folder carries its own `toc.yml` next to its pages, the navigation
   template is pruned to the pages that exist at each ref, a version takes
   the `docs/index.md` of its ref as its home page, and refs older than
   the site get one synthesized from the navigation, so old tags build

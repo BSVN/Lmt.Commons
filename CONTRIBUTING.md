@@ -66,7 +66,9 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   comment-based help in the function, `en-US/about_*.help.txt`, and
   `docs/en-US/<Cmdlet>.md`. The Markdown pages feed the online help site
   (https://bsvn.github.io/Lmt.Commons/, built by DocFX), so each page
-  must also be registered in `docs/toc.yml`. In comment-based help, never
+  must also be registered in the `toc.yml` of its folder (`docs/toc.yml`
+  for the root and the `en-US` pages, `docs/fa-IR/toc.yml` for the
+  Persian ones). In comment-based help, never
   let a wrapped line start with a help keyword such as `.EXTERNALHELP` or
   `.LINK`: the parser reads it as that directive and silently drops the
   rest of the help.

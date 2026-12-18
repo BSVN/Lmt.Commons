@@ -131,8 +131,9 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   PowerShell 5.1, on PowerShell 7 and on Linux. The online help site
   holds the Persian page of every English page under `/fa-IR/`, rendered
   right-to-left by DocFX from a `_lang: fa-IR` page header, with the page
-  chrome in Persian, a Persian home page and a `fa-IR` section in the
-  navigation. The locale selector of the DocFX modern template sits in
+  chrome in Persian, a Persian home page and a Persian navigation of its
+  own (`docs/fa-IR/toc.yml`): the header navigation of the English pages
+  stays English, and switching languages is the locale selector's job. The locale selector of the DocFX modern template sits in
   the page header next to the version selector, opens the same page in
   the other culture and falls back to that culture's home page; the site
   tooling builds every help culture a version's ref has. Command help
