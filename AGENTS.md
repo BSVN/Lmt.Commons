@@ -435,6 +435,14 @@ before:
   the Unix runners execute. After a rename search the old name as a bare
   word in every file type, and let a runner throw on what it does not
   know.
+- A sleep is only as precise as the OS timer: measured with the
+  Stopwatch, `Start-Sleep -Milliseconds 15` returns after 14.58 ms on
+  Windows (12 of 300 calls on PowerShell 7, 21 of 300 on Windows
+  PowerShell 5.1), so "waited at least the requested time" is false as
+  an assertion. Assert a wait with a tolerance (most of the slice, and
+  no hang), and measure the margin over a few hundred iterations before
+  trusting a timing test: at a 4 % failure rate, five clean runs in a
+  row are the normal outcome.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace

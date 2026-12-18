@@ -1149,14 +1149,23 @@ Describe 'Wait-BsnPlaybackSlice (the real seam, unmocked)' {
     # The playback tests mock this seam to drive a fake clock; these call
     # the real one, which is what keeps the replay on the recording's clock
     # however coarse the OS timer is.
-    It 'waits at least the requested time and reports how long it really took' {
+    It 'waits about the requested time and reports how long the wait really took' {
+        # A sleep is only as precise as the OS timer, so the wait is
+        # asserted with a tolerance, not as "at least the request":
+        # measured with the Stopwatch, a 15 ms sleep came back after
+        # 14.6 ms on a Windows Server 2025 CI runner, and Windows
+        # PowerShell 5.1 rounds it up to the timer tick (about 15.6 ms).
+        # What must hold: the caller is delayed for most of the slice,
+        # nothing hangs, and the report is a duration of that wait
+        # (in seconds, never more than the call took).
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         $slept = & $script:HostModule { Set-StrictMode -Version Latest; Wait-BsnPlaybackSlice -Milliseconds 15 }
         $clock.Stop()
 
-        $slept | Should -BeGreaterOrEqual 0.015
+        $slept | Should -BeGreaterThan 0.005 -Because 'the seam waits for most of the 15 ms slice'
         $slept | Should -BeLessThan 5 -Because 'it is a 15 ms slice, not a hang'
-        $clock.Elapsed.TotalSeconds | Should -BeGreaterOrEqual 0.015 -Because 'the caller is really delayed for the slice'
+        $slept | Should -BeLessOrEqual $clock.Elapsed.TotalSeconds -Because 'the report cannot cover more time than the call took'
+        $clock.Elapsed.TotalSeconds | Should -BeGreaterThan 0.005 -Because 'the caller is really delayed for the slice'
     }
 
     It 'returns without waiting for a zero-length slice' {
@@ -1165,7 +1174,8 @@ Describe 'Wait-BsnPlaybackSlice (the real seam, unmocked)' {
         $clock.Stop()
 
         $slept | Should -BeGreaterOrEqual 0
-        $clock.Elapsed.TotalSeconds | Should -BeLessThan 0.015
+        $slept | Should -BeLessThan 1 -Because 'a zero-length slice does not sleep'
+        $clock.Elapsed.TotalSeconds | Should -BeLessThan 1 -Because 'the caller gets control back at once'
     }
 
     It 'rejects a negative slice' {

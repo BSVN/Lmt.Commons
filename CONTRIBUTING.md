@@ -73,6 +73,11 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   a parameter search its old name in every file type, not only in code
   identifiers, and let a test runner reject an argument it does not know
   instead of falling back to a default (see [AGENTS.md](AGENTS.md)).
+- **Timing tests assert a tolerance.** A sleep is only as precise as the
+  OS timer (`Start-Sleep -Milliseconds 15` can measure 14.6 ms), so never
+  assert "at least the requested time": check that the wait covers most
+  of the slice and does not hang, and measure the margin over hundreds of
+  iterations, not a handful of runs (see [AGENTS.md](AGENTS.md)).
 - **Every public cmdlet ships three doc artifacts**, updated together:
   comment-based help in the function, `en-US/about_*.help.txt`, and
   `docs/en-US/<Cmdlet>.md`. The Markdown pages feed the online help site
