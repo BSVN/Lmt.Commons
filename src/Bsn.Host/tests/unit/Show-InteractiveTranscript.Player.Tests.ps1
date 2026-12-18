@@ -337,52 +337,108 @@ Describe 'Get-BsnPlayerGlyphSet' {
 }
 
 Describe 'ConvertTo-BsnPlayerAction' {
+    # The key table lives in BeforeAll and ONE test walks it, reporting every
+    # mismatch at once. It is deliberately not a data-driven
+    # `It -ForEach $script:keyCases`: Pester binds -ForEach when the It is
+    # defined, and data from BeforeAll - or any $script:-scoped variable -
+    # silently yields NO tests (the container is then NotRun, so even an
+    # AfterAll guard never runs and nothing fails). Measured on Pester 5.9.1
+    # on PowerShell 7 and Windows PowerShell 5.1; that is exactly how this
+    # table once ran zero times while the suite stayed green (Codecov was the
+    # first to notice: 0% coverage on a tested function).
     BeforeAll {
-        function ConvertTo-Key {
-            param([char]$Character, [System.ConsoleKey]$Key, [System.ConsoleModifiers]$Modifiers = [System.ConsoleModifiers]::None)
+        # One row per key: the character code, the ConsoleKey, the modifier
+        # and the action it must trigger ($null = not a player key).
+        # ConsoleKeyInfo's constructor takes three booleans (shift, alt,
+        # control), not a ConsoleModifiers value: passing the enum there
+        # binds its numeric value to `control`, which turned every Shift row
+        # of this table into a Ctrl combination while the table was not
+        # running. Build the key info through the function below.
+        #
+        # Modifiers are resolved by NAME (Shift, Control and Alt exist on
+        # every runtime); only "no modifier" needs the zero flag, because
+        # .NET Framework (Windows PowerShell 5.1) has no ConsoleModifiers.None
+        # and no ConsoleKey.None - .NET Core added those. Never spell the
+        # flags as numbers: ConsoleModifiers is Alt = 1, Shift = 2,
+        # Control = 4.
+        $script:noKey = [System.Enum]::ToObject([System.ConsoleKey], 0)
 
-            return [System.ConsoleKeyInfo]::new($Character, $Key, $false, $false, $Modifiers)
+        function ConvertTo-TestKeyInfo {
+            param($Case)
+
+            $modifiers = if ($Case.Modifiers -eq 'None') { [System.ConsoleModifiers]0 } else { [System.ConsoleModifiers]$Case.Modifiers }
+            return [System.ConsoleKeyInfo]::new(
+                [char][int]$Case.Char, [System.ConsoleKey]$Case.Key,
+                (($modifiers -band [System.ConsoleModifiers]::Shift) -ne 0),
+                (($modifiers -band [System.ConsoleModifiers]::Alt) -ne 0),
+                (($modifiers -band [System.ConsoleModifiers]::Control) -ne 0)
+            )
         }
 
-        $script:KeyCases = @(
-            @{ Name = 'Space'; Info = (ConvertTo-Key ' ' Spacebar); Action = 'Pause' }
-            @{ Name = 'Enter'; Info = (ConvertTo-Key ([char]13) Enter); Action = 'Pause' }
-            @{ Name = 'lowercase p'; Info = (ConvertTo-Key 'p' P); Action = 'Pause' }
-            @{ Name = 'uppercase P (Shift)'; Info = (ConvertTo-Key 'P' P ([System.ConsoleModifiers]::Shift)); Action = 'Pause' }
-            @{ Name = 'Left arrow'; Info = (ConvertTo-Key ([char]0) LeftArrow); Action = 'Back5' }
-            @{ Name = 'Right arrow'; Info = (ConvertTo-Key ([char]0) RightArrow); Action = 'Forward5' }
-            @{ Name = 'Up arrow'; Info = (ConvertTo-Key ([char]0) UpArrow); Action = 'Forward30' }
-            @{ Name = 'PageUp'; Info = (ConvertTo-Key ([char]0) PageUp); Action = 'Forward30' }
-            @{ Name = 'Down arrow'; Info = (ConvertTo-Key ([char]0) DownArrow); Action = 'Back30' }
-            @{ Name = 'PageDown'; Info = (ConvertTo-Key ([char]0) PageDown); Action = 'Back30' }
-            @{ Name = 'Home'; Info = (ConvertTo-Key ([char]0) Home); Action = 'Home' }
-            @{ Name = 'End'; Info = (ConvertTo-Key ([char]0) End); Action = 'End' }
-            @{ Name = 'lowercase r'; Info = (ConvertTo-Key 'r' R); Action = 'Replay' }
-            @{ Name = 'plus (numpad)'; Info = (ConvertTo-Key '+' Add); Action = 'Faster' }
-            @{ Name = 'plus (Shift+=)'; Info = (ConvertTo-Key '+' OemPlus ([System.ConsoleModifiers]::Shift)); Action = 'Faster' }
-            @{ Name = 'equals key'; Info = (ConvertTo-Key '=' OemPlus); Action = 'Faster' }
-            @{ Name = 'minus'; Info = (ConvertTo-Key '-' Subtract); Action = 'Slower' }
-            @{ Name = 'minus (OemMinus)'; Info = (ConvertTo-Key '-' OemMinus); Action = 'Slower' }
-            @{ Name = 'underscore'; Info = (ConvertTo-Key '_' OemMinus ([System.ConsoleModifiers]::Shift)); Action = 'Slower' }
-            @{ Name = 'lowercase q'; Info = (ConvertTo-Key 'q' Q); Action = 'Quit' }
-            @{ Name = 'uppercase Q'; Info = (ConvertTo-Key 'Q' Q ([System.ConsoleModifiers]::Shift)); Action = 'Quit' }
-            @{ Name = 'Escape'; Info = (ConvertTo-Key ([char]27) Escape); Action = 'Quit' }
-            @{ Name = 'Ctrl+C delivered as a key'; Info = (ConvertTo-Key ([char]3) C ([System.ConsoleModifiers]::Control)); Action = 'Quit' }
-            @{ Name = 'any other letter'; Info = (ConvertTo-Key 'z' Z); Action = $null }
-            @{ Name = 'Ctrl+R (a host shortcut, not a player key)'; Info = (ConvertTo-Key ([char]18) R ([System.ConsoleModifiers]::Control)); Action = $null }
-            @{ Name = 'Alt+Left'; Info = (ConvertTo-Key ([char]0) LeftArrow ([System.ConsoleModifiers]::Alt)); Action = $null }
+        $script:expectedModifiers = @{}
+        foreach ($name in 'None', 'Shift', 'Control', 'Alt') {
+            $script:expectedModifiers[$name] = if ($name -eq 'None') { [System.ConsoleModifiers]0 } else { [System.ConsoleModifiers]$name }
+        }
+
+        $script:keyCases = @(
+            @{ Name = 'Space'; Char = 32; Key = 'Spacebar'; Modifiers = 'None'; Action = 'Pause' }
+            @{ Name = 'Enter'; Char = 13; Key = 'Enter'; Modifiers = 'None'; Action = 'Pause' }
+            @{ Name = 'lowercase p'; Char = 112; Key = 'P'; Modifiers = 'None'; Action = 'Pause' }
+            @{ Name = 'uppercase P (Shift)'; Char = 80; Key = 'P'; Modifiers = 'Shift'; Action = 'Pause' }
+            @{ Name = 'Left arrow'; Char = 0; Key = 'LeftArrow'; Modifiers = 'None'; Action = 'Back5' }
+            @{ Name = 'Right arrow'; Char = 0; Key = 'RightArrow'; Modifiers = 'None'; Action = 'Forward5' }
+            @{ Name = 'Up arrow'; Char = 0; Key = 'UpArrow'; Modifiers = 'None'; Action = 'Forward30' }
+            @{ Name = 'PageUp'; Char = 0; Key = 'PageUp'; Modifiers = 'None'; Action = 'Forward30' }
+            @{ Name = 'Down arrow'; Char = 0; Key = 'DownArrow'; Modifiers = 'None'; Action = 'Back30' }
+            @{ Name = 'PageDown'; Char = 0; Key = 'PageDown'; Modifiers = 'None'; Action = 'Back30' }
+            @{ Name = 'Home'; Char = 0; Key = 'Home'; Modifiers = 'None'; Action = 'Home' }
+            @{ Name = 'End'; Char = 0; Key = 'End'; Modifiers = 'None'; Action = 'End' }
+            @{ Name = 'lowercase r'; Char = 114; Key = 'R'; Modifiers = 'None'; Action = 'Replay' }
+            @{ Name = 'plus (numpad)'; Char = 43; Key = 'Add'; Modifiers = 'None'; Action = 'Faster' }
+            @{ Name = 'plus (Shift+=)'; Char = 43; Key = 'OemPlus'; Modifiers = 'Shift'; Action = 'Faster' }
+            @{ Name = 'equals key'; Char = 61; Key = 'OemPlus'; Modifiers = 'None'; Action = 'Faster' }
+            @{ Name = 'minus'; Char = 45; Key = 'Subtract'; Modifiers = 'None'; Action = 'Slower' }
+            @{ Name = 'minus (OemMinus)'; Char = 45; Key = 'OemMinus'; Modifiers = 'None'; Action = 'Slower' }
+            @{ Name = 'underscore'; Char = 95; Key = 'OemMinus'; Modifiers = 'Shift'; Action = 'Slower' }
+            @{ Name = 'lowercase q'; Char = 113; Key = 'Q'; Modifiers = 'None'; Action = 'Quit' }
+            @{ Name = 'uppercase Q'; Char = 81; Key = 'Q'; Modifiers = 'Shift'; Action = 'Quit' }
+            @{ Name = 'Escape'; Char = 27; Key = 'Escape'; Modifiers = 'None'; Action = 'Quit' }
+            @{ Name = 'Ctrl+C delivered as a key'; Char = 3; Key = 'C'; Modifiers = 'Control'; Action = 'Quit' }
+            @{ Name = 'any other letter'; Char = 122; Key = 'Z'; Modifiers = 'None'; Action = $null }
+            @{ Name = 'Ctrl+R (a host shortcut, not a player key)'; Char = 18; Key = 'R'; Modifiers = 'Control'; Action = $null }
+            @{ Name = 'Alt+Left'; Char = 0; Key = 'LeftArrow'; Modifiers = 'Alt'; Action = $null }
         )
     }
 
-    It 'maps the key <Name> to <Action>' -ForEach $script:KeyCases {
-        $result = & $script:HostModule { param($k) Set-StrictMode -Version Latest; ConvertTo-BsnPlayerAction -KeyInfo $k } $_.Info
+    It 'maps every key of the table to its action' {
+        $mismatches = [System.Collections.Generic.List[string]]::new()
+        $keyCount = 0
+        foreach ($case in $script:keyCases) {
+            $keyCount++
+            $info = ConvertTo-TestKeyInfo -Case $case
+            $info.Modifiers | Should -Be $script:expectedModifiers[$case.Modifiers] -Because ('the test must press {0} with the intended modifier' -f $case.Name)
+            $result = & $script:HostModule { param($k) Set-StrictMode -Version Latest; ConvertTo-BsnPlayerAction -KeyInfo $k } $info
 
-        if ($null -eq $_.Action) {
-            $result | Should -BeNullOrEmpty
+            if ($result -ne $case.Action) {
+                $mismatches.Add(('{0}: expected [{1}], got [{2}]' -f $case.Name, $case.Action, $result))
+            }
         }
-        else {
-            $result | Should -Be $_.Action
-        }
+
+        $keyCount | Should -Be 26 -Because 'the whole table is walked'
+        $mismatches.Count | Should -Be 0 -Because ('every key must map to its action (mismatches: {0})' -f ($mismatches -join '; '))
+    }
+
+    It 'maps a key that is pressed with no modifier and reported by character only' {
+        # .NET Core's Console.ReadKey reports a character it cannot name as
+        # ConsoleKey.None (the zero key value, made portably below; .NET
+        # Framework has no such report); the sign keys and letters still map.
+        $plus = [System.ConsoleKeyInfo]::new('+', $script:noKey, $false, $false, [System.ConsoleModifiers]0)
+        $minus = [System.ConsoleKeyInfo]::new('-', $script:noKey, $false, $false, [System.ConsoleModifiers]0)
+        $q = [System.ConsoleKeyInfo]::new('Q', $script:noKey, $false, $false, [System.ConsoleModifiers]0)
+
+        (& $script:HostModule { param($k) Set-StrictMode -Version Latest; ConvertTo-BsnPlayerAction -KeyInfo $k } $plus) | Should -Be 'Faster'
+        (& $script:HostModule { param($k) Set-StrictMode -Version Latest; ConvertTo-BsnPlayerAction -KeyInfo $k } $minus) | Should -Be 'Slower'
+        (& $script:HostModule { param($k) Set-StrictMode -Version Latest; ConvertTo-BsnPlayerAction -KeyInfo $k } $q) | Should -Be 'Quit'
     }
 }
 
@@ -392,13 +448,13 @@ Describe 'Format-BsnPlayerStatus' {
         $script:UnicodeGlyphs = & $script:HostModule { Set-StrictMode -Version Latest; Get-BsnPlayerGlyphSet -Unicode }
 
         function Get-Status {
-            param($Play, [hashtable]$Glyphs = $script:AsciiGlyphs, [int]$Width = 80, [switch]$Interactive)
+            param($Play, [hashtable]$Glyphs = $script:AsciiGlyphs, [int]$Width = 80, [switch]$Player)
 
             return & $script:HostModule {
-                param($p, $i, $g, $w, $interactive)
+                param($p, $i, $g, $w, $playerMode)
 Set-StrictMode -Version Latest
-                Format-BsnPlayerStatus -Play $p -Info $i -Glyphs $g -Width $w -ConsoleHeight 30 -Interactive:$interactive
-            } $Play $script:Info $Glyphs $Width $Interactive.IsPresent
+                Format-BsnPlayerStatus -Play $p -Info $i -Glyphs $g -Width $w -ConsoleHeight 30 -Player:$playerMode
+            } $Play $script:Info $Glyphs $Width $Player.IsPresent
         }
     }
 
@@ -475,45 +531,45 @@ Set-StrictMode -Version Latest
 
     Context 'key hints' {
         It 'lists the keys of each state, the important ones first' {
-            (Get-Status (Get-PlayState -Mode 'Start' -Position 0) -Interactive).Hints | Should -Be 'Space play | q quit'
-            (Get-Status (Get-PlayState) -Interactive).Hints | Should -Be 'Space pause | <-/-> +-5s | Home/End | r replay | +/- speed | q quit'
-            (Get-Status (Get-PlayState -Mode 'Paused') -Interactive).Hints | Should -Be 'Space resume | <-/-> seek | Home/End | r replay | +/- speed | q quit'
-            (Get-Status (Get-PlayState -Mode 'Ended' -Position 1125) -Interactive).Hints | Should -Be 'r replay | q quit'
+            (Get-Status (Get-PlayState -Mode 'Start' -Position 0) -Player).Hints | Should -Be 'Space play | q quit'
+            (Get-Status (Get-PlayState) -Player).Hints | Should -Be 'Space pause | <-/-> +-5s | Home/End | r replay | +/- speed | q quit'
+            (Get-Status (Get-PlayState -Mode 'Paused') -Player).Hints | Should -Be 'Space resume | <-/-> seek | Home/End | r replay | +/- speed | q quit'
+            (Get-Status (Get-PlayState -Mode 'Ended' -Position 1125) -Player).Hints | Should -Be 'r replay | q quit'
         }
 
         It 'adds the long jumps when the console is wide enough' {
-            (Get-Status (Get-PlayState) -Width 120 -Interactive).Hints | Should -Be 'Space pause | <-/-> +-5s | Up/Down PgUp/PgDn +-30s | Home/End | r replay | +/- speed | q quit'
+            (Get-Status (Get-PlayState) -Width 120 -Player).Hints | Should -Be 'Space pause | <-/-> +-5s | Up/Down PgUp/PgDn +-30s | Home/End | r replay | +/- speed | q quit'
         }
 
         It 'drops the least important hints first on a narrow console' {
-            (Get-Status (Get-PlayState) -Width 60 -Interactive).Hints | Should -Be 'Space pause | <-/-> +-5s | Home/End | r replay | q quit'
+            (Get-Status (Get-PlayState) -Width 60 -Player).Hints | Should -Be 'Space pause | <-/-> +-5s | Home/End | r replay | q quit'
         }
 
         It 'drops the hints line entirely below 60 columns' {
-            (Get-Status (Get-PlayState) -Width 59 -Interactive).Hints | Should -Be ''
+            (Get-Status (Get-PlayState) -Width 59 -Player).Hints | Should -Be ''
         }
 
-        It 'has no hints without -Interactive' {
+        It 'has no hints without -Player' {
             (Get-Status (Get-PlayState)).Hints | Should -Be ''
         }
     }
 
     Context 'start frame' {
         It 'describes the file, its duration and the console' {
-            $status = Get-Status (Get-PlayState -Mode 'Start' -Position 0) -Width 80 -Interactive
+            $status = Get-Status (Get-PlayState -Mode 'Start' -Position 0) -Width 80 -Player
 
             $status.Title | Should -Be 'Bsn.Host transcript player  -  session01.cast'
             $status.Details | Should -Be '  duration 18:45 (12442 events, 1.1 MB)   console 80x30 (cast 80x24)'
         }
 
         It 'leaves the recorded size out when the header does not carry one' {
-            $status = & $script:HostModule { param($p, $i, $g) Set-StrictMode -Version Latest; Format-BsnPlayerStatus -Play $p -Info $i -Glyphs $g -Width 80 -ConsoleHeight 30 -Interactive } (Get-PlayState -Mode 'Start' -Position 0) @{ Duration = 1125.0; EventCount = 12442; FileSizeBytes = 900; CastWidth = 0; CastHeight = 0; FileName = 'v3.cast' } $script:AsciiGlyphs
+            $status = & $script:HostModule { param($p, $i, $g) Set-StrictMode -Version Latest; Format-BsnPlayerStatus -Play $p -Info $i -Glyphs $g -Width 80 -ConsoleHeight 30 -Player } (Get-PlayState -Mode 'Start' -Position 0) @{ Duration = 1125.0; EventCount = 12442; FileSizeBytes = 900; CastWidth = 0; CastHeight = 0; FileName = 'v3.cast' } $script:AsciiGlyphs
 
             $status.Details | Should -Be '  duration 18:45 (12442 events, 900 B)   console 80x30'
         }
 
         It 'drops the details row on a narrow console' {
-            (Get-Status (Get-PlayState -Mode 'Start' -Position 0) -Width 59 -Interactive).Details | Should -Be ''
+            (Get-Status (Get-PlayState -Mode 'Start' -Position 0) -Width 59 -Player).Details | Should -Be ''
         }
     }
 
@@ -523,7 +579,7 @@ Set-StrictMode -Version Latest
         }
 
         It 'uses the Unicode glyphs and inverse video for the paused state' {
-            $status = Get-Status (Get-PlayState -Mode 'Paused' -Position 133 -Speed 1.5) -Glyphs $script:UnicodeGlyphs -Width 80 -Interactive
+            $status = Get-Status (Get-PlayState -Mode 'Paused' -Position 133 -Speed 1.5) -Glyphs $script:UnicodeGlyphs -Width 80 -Player
 
             # 26 visible columns before the bar (the inverse-video tag's
             # escape sequences are not among them): 4 of 34 for 11.8%.
@@ -561,14 +617,14 @@ Describe 'Format-BsnPlaybackSummary' {
 Describe 'Format-BsnPlayerChromeSequence' {
     BeforeAll {
         function Get-Sequence {
-            param([string]$Kind, [int]$Height = 30, [int]$Rows = 3, $Play = $null, [switch]$Interactive, [int]$Width = 80)
+            param([string]$Kind, [int]$Height = 30, [int]$Rows = 3, $Play = $null, [switch]$Player, [int]$Width = 80)
 
             $parameters = @{ Kind = $Kind; Height = $Height; Rows = $Rows; Width = $Width }
             if ($null -ne $Play) {
                 $parameters.Play = $Play
                 $parameters.Info = $script:Info
                 $parameters.Glyphs = & $script:HostModule { Set-StrictMode -Version Latest; Get-BsnPlayerGlyphSet }
-                $parameters.Interactive = $Interactive.IsPresent
+                $parameters.Player = $Player.IsPresent
             }
 
             return & $script:HostModule { param($p) Set-StrictMode -Version Latest; Format-BsnPlayerChromeSequence @p } $parameters
@@ -584,7 +640,7 @@ Describe 'Format-BsnPlayerChromeSequence' {
     }
 
     It 'paints the three interactive rows on the last three console rows' {
-        $sequence = Get-Sequence -Kind 'Draw' -Play (Get-PlayState) -Interactive
+        $sequence = Get-Sequence -Kind 'Draw' -Play (Get-PlayState) -Player
 
         $sequence | Should -Be ($script:Escape + '7' + $script:Escape + '[?25l' + $script:Escape + '[1;27r' +
             $script:Escape + '[28;1H' + ('-' * 79) +
@@ -594,17 +650,30 @@ Describe 'Format-BsnPlayerChromeSequence' {
     }
 
     It 'paints the start frame in place of rule, progress and hints' {
-        $sequence = Get-Sequence -Kind 'Draw' -Play (Get-PlayState -Mode 'Start' -Position 0) -Interactive
+        $sequence = Get-Sequence -Kind 'Draw' -Play (Get-PlayState -Mode 'Start' -Position 0) -Player
 
         $sequence.Contains($script:Escape + '[28;1H' + 'Bsn.Host transcript player  -  session01.cast'.PadRight(79)) | Should -BeTrue
         $sequence.Contains($script:Escape + '[29;1H' + '  duration 18:45 (12442 events, 1.1 MB)   console 80x30 (cast 80x24)'.PadRight(79)) | Should -BeTrue
         $sequence.Contains($script:Escape + '[30;1H' + 'Space play | q quit'.PadRight(79) + $script:Escape + '8') | Should -BeTrue
     }
 
-    It 'paints a single status row without -Interactive' {
+    It 'paints a single status row without -Player' {
         $sequence = Get-Sequence -Kind 'Draw' -Rows 1 -Play (Get-PlayState)
 
         $sequence | Should -Be ($script:Escape + '7' + $script:Escape + '[?25l' + $script:Escape + '[1;29r' + $script:Escape + '[30;1H' + $script:RowOne + $script:Escape + '8')
+    }
+
+    It 'blanks the chrome rows a state does not use, so a repaint clears what stood there' {
+        # Three chrome rows but no start frame or hints to put in them: the
+        # rows beyond the progress line are written as blanks to the full
+        # width instead of being skipped.
+        $sequence = Get-Sequence -Kind 'Draw' -Rows 3 -Play (Get-PlayState)
+
+        $sequence | Should -Be ($script:Escape + '7' + $script:Escape + '[?25l' + $script:Escape + '[1;27r' +
+            $script:Escape + '[28;1H' + $script:RowOne +
+            $script:Escape + '[29;1H' + (' ' * 79) +
+            $script:Escape + '[30;1H' + (' ' * 79) +
+            $script:Escape + '8')
     }
 
     It 'restores the scroll region and the hidden cursor after replayed terminal modes' {
@@ -620,7 +689,7 @@ Describe 'Format-BsnPlayerChromeSequence' {
     }
 
     It 'keeps at least one row for the replay however small the console' {
-        $sequence = Get-Sequence -Kind 'Draw' -Height 3 -Rows 3 -Play (Get-PlayState) -Interactive
+        $sequence = Get-Sequence -Kind 'Draw' -Height 3 -Rows 3 -Play (Get-PlayState) -Player
 
         $sequence.Contains($script:Escape + '[1;1r') | Should -BeTrue
         $sequence.Contains($script:Escape + '[2;1H') | Should -BeTrue

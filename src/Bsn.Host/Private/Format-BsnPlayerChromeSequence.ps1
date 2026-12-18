@@ -48,7 +48,7 @@ function Format-BsnPlayerChromeSequence {
 
         [hashtable]$Glyphs,
 
-        [switch]$Interactive,
+        [switch]$Player,
 
         [int]$Width = 80
     )
@@ -72,9 +72,9 @@ function Format-BsnPlayerChromeSequence {
         }
 
         'Draw' {
-            $status = Format-BsnPlayerStatus -Play $Play -Info $Info -Glyphs $Glyphs -Width $Width -ConsoleHeight $Height -Interactive:$Interactive.IsPresent
+            $status = Format-BsnPlayerStatus -Play $Play -Info $Info -Glyphs $Glyphs -Width $Width -ConsoleHeight $Height -Player:$Player.IsPresent
             $rowTexts = @($status.Progress)
-            if ($Interactive.IsPresent -and ($Rows -ge 3)) {
+            if ($Player.IsPresent -and ($Rows -ge 3)) {
                 if ($Play.Mode -eq 'Start') {
                     $rowTexts = @($status.Title, $status.Details, $status.Hints)
                 }

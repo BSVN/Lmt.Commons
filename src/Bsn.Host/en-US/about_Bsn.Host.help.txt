@@ -51,10 +51,10 @@ LONG DESCRIPTION
     feature is an explicit opt-in:
 
         Show-InteractiveTranscript session01.cast              # raw replay
-        Show-InteractiveTranscript session01.cast -Interactive  # player
+        Show-InteractiveTranscript session01.cast -Player  # player
         Show-InteractiveTranscript session01.cast -Progress     # status line
 
-    The INTERACTIVE PLAYER (-Interactive) opens on a start frame and
+    The INTERACTIVE PLAYER (-Player) opens on a start frame and
     reads keys while it plays: Space/p pause-resume (the clock freezes
     and resume continues from the same timestamp), Left/Right seek
     -/+5 s, Down/PageDown and Up/PageUp -/+30 s, Home/End jump to the
@@ -67,11 +67,11 @@ LONG DESCRIPTION
     cannot overwrite the output. -Progress shows the status line
     without reading keys.
 
-    -Interactive needs a console to read keys from: with redirected
+    -Player needs a console to read keys from: with redirected
     standard input (CI, scheduled jobs) it fails up front with a clear
     error instead of hanging. Where no status bar can be pinned
     (redirected output, no VT processing, less than 40 columns),
-    -Interactive reports state changes as plain lines and -Progress
+    -Player reports state changes as plain lines and -Progress
     prints one summary line after the playback.
 
   TEXT TRANSCRIPT EXPORT (START-TRANSCRIPT COMPATIBLE)

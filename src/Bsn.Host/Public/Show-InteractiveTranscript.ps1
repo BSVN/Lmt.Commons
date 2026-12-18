@@ -23,7 +23,7 @@
         With -Speed and -IdleTimeLimit, and optionally a time window
         (-Start/-End) and repeats (-Loop until quit, -LoopCount <n> times).
 
-    INTERACTIVE PLAYER (-Interactive)
+    INTERACTIVE PLAYER (-Player)
         Starts on a start frame (file, duration, keys); Space plays. While
         playing, keys are read between the output events:
         - Space or p: pause / resume. Pausing freezes the playback clock;
@@ -53,10 +53,10 @@
         A single status row with position, bar, percentage and speed for a
         hands-off playback; no key is read (Ctrl+C still stops it).
 
-    The player needs an interactive console. -Interactive refuses
+    The player needs an interactive console. -Player refuses
     redirected standard input up front with a clear error instead of
     hanging. When no status bar can be pinned (standard output redirected,
-    a console without VT processing, less than 40 columns), -Interactive
+    a console without VT processing, less than 40 columns), -Player
     keeps its keys and reports each state change as a plain line, and
     -Progress prints one summary line after the playback.
 
@@ -90,14 +90,14 @@
     it selects the part of the recording to review. Default: the end of the
     recording.
 
-.PARAMETER Interactive
+.PARAMETER Player
     Runs the interactive player: pause/resume, seeking, speed keys, replay,
     quit, and the status bar with key hints. Requires an interactive
     console (standard input not redirected).
 
 .PARAMETER Progress
     Shows a status line (position, progress bar, percentage, speed) during
-    the playback without reading any key. Implied by -Interactive, which
+    the playback without reading any key. Implied by -Player, which
     shows the full three-row status bar.
 
 .PARAMETER Loop
@@ -132,7 +132,7 @@
     its original timing.
 
 .EXAMPLE
-    Show-InteractiveTranscript -Path .\audit\session01.cast -Interactive
+    Show-InteractiveTranscript -Path .\audit\session01.cast -Player
 
     Opens the player: Space plays, then pause with Space, seek with the
     arrow keys, change speed with +/-, replay with r, quit with q.
@@ -143,14 +143,14 @@
     Plays the demo in a loop with a status line until Ctrl+C.
 
 .NOTES
-    - Without -Interactive and -Progress no key is read and nothing but
+    - Without -Player and -Progress no key is read and nothing but
       the recorded output is written to the console.
     - All player features work on Windows PowerShell 5.1 and PowerShell 7,
       on Windows, Linux and macOS.
     - Recordings of full-screen TUI applications made at the current
       console height lose their bottom rows under the status bar: make the
       console taller than the recorded size (the start frame shows both),
-      or play without -Interactive/-Progress.
+      or play without -Player/-Progress.
 
 .LINK
     https://bsvn.github.io/Lmt.Commons/en-US/Show-InteractiveTranscript.html
@@ -171,7 +171,7 @@ function Show-InteractiveTranscript {
 
         [Nullable[timeSpan]]$End,
 
-        [switch]$Interactive,
+        [switch]$Player,
 
         [switch]$Progress,
 
@@ -185,7 +185,7 @@ function Show-InteractiveTranscript {
         $timeline = Get-BsnCastTimeline -Path $Path
 
         # Everything that can be refused is refused here, before the console
-        # is touched (issue #19): a bad window, or -Interactive without a
+        # is touched (issue #19): a bad window, or -Player without a
         # console to read keys from.
         if ($Start -lt [timespan]::Zero) {
             throw 'The -Start position cannot be negative.'
@@ -203,10 +203,10 @@ function Show-InteractiveTranscript {
 
         $console = $null
         $playerInfo = $null
-        if ($Interactive.IsPresent -or $Progress.IsPresent) {
+        if ($Player.IsPresent -or $Progress.IsPresent) {
             $console = Test-BsnPlayerConsole
-            if ($Interactive.IsPresent -and (-not $console.InputInteractive)) {
-                throw 'Interactive playback reads its keys from the console, but standard input is redirected or there is no console (CI, a scheduled job, an embedded shell). Run Show-InteractiveTranscript -Interactive in an interactive console session, or leave -Interactive out: the time window, -Loop and -Progress also work without key handling.'
+            if ($Player.IsPresent -and (-not $console.InputInteractive)) {
+                throw 'Interactive playback reads its keys from the console, but standard input is redirected or there is no console (CI, a scheduled job, an embedded shell). Run Show-InteractiveTranscript -Player in an interactive console session, or leave -Player out: the time window, -Loop and -Progress also work without key handling.'
             }
 
             $castFile = Get-Item -LiteralPath $Path
@@ -254,11 +254,11 @@ function Show-InteractiveTranscript {
         }
 
         try {
-            if ($Interactive.IsPresent -or $Progress.IsPresent) {
+            if ($Player.IsPresent -or $Progress.IsPresent) {
                 # The status glyphs follow the encoding the console ended up
                 # with: Unicode on a UTF-8 console, ASCII otherwise.
                 $glyphs = Get-BsnPlayerGlyphSet -Unicode:([Console]::OutputEncoding.CodePage -eq 65001)
-                Invoke-BsnPlayerPlayback -Span $span -Info $playerInfo -Glyphs $glyphs -Console $console -Speed $Speed -IdleTimeLimit $IdleTimeLimit -Interactive:$Interactive.IsPresent -Progress:$Progress.IsPresent -LoopCount $passes
+                Invoke-BsnPlayerPlayback -Span $span -Info $playerInfo -Glyphs $glyphs -Console $console -Speed $Speed -IdleTimeLimit $IdleTimeLimit -Player:$Player.IsPresent -Progress:$Progress.IsPresent -LoopCount $passes
             }
             else {
                 Invoke-BsnRawCastPlayback -Events $span.Events -StartTime $span.Start -Speed $Speed -IdleTimeLimit $IdleTimeLimit -LoopCount $passes

@@ -33,7 +33,7 @@ function Format-BsnPlayerStatus {
 
         [int]$ConsoleHeight = 0,
 
-        [switch]$Interactive
+        [switch]$Player
     )
 
     $invariantCulture = [System.Globalization.CultureInfo]::InvariantCulture
@@ -88,7 +88,7 @@ function Format-BsnPlayerStatus {
     # are ADDED by priority (pause, quit, then the rest), so the keys that
     # matter most survive on a narrow console, and written in display order.
     $hints = ''
-    if ($Interactive.IsPresent -and ($Width -ge 60)) {
+    if ($Player.IsPresent -and ($Width -ge 60)) {
         $pauseText = if ($Play.Mode -eq 'Paused') { 'Space resume' } elseif ($Play.Mode -eq 'Start') { 'Space play' } else { 'Space pause' }
         $seekText = if ($Play.Mode -eq 'Paused') { 'seek' } else { '{0}5s' -f $Glyphs.PlusMinus }
         $jumpText = if ($Play.Mode -eq 'Paused') { 'seek' } else { '{0}30s' -f $Glyphs.PlusMinus }

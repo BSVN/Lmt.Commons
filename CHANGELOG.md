@@ -180,7 +180,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   feature an explicit opt-in while the default stays the raw, byte-for-byte
   replay with the recorded timing (no key read, no status drawn - CI,
   redirected standard I/O and piping keep working unchanged):
-  - `-Interactive`: pause/resume (Space or `p`; the clock freezes and
+  - `-Player`: pause/resume (Space or `p`; the clock freezes and
     resume continues from the same timestamp), seeking (`Left`/`Right`
     5 s, `Down`/`PageDown` and `Up`/`PageUp` 30 s, `Home`/`End` for the
     start and end of the window; seeking forward writes the skipped
@@ -201,13 +201,14 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
     with the original timing inside the window; works without
     interactive mode.
   - `-Loop` (repeat until quit) and `-LoopCount <n>` (repeat `n` times).
-  - Degradation instead of hangs: `-Interactive` with redirected standard
+  - Degradation instead of hangs: `-Player` with redirected standard
     input fails up front with a clear error; where no status bar can be
     pinned (redirected output, a console without VT processing, a narrow
-    console) `-Interactive` keeps its keys and reports state changes as
+    console) `-Player` keeps its keys and reports state changes as
     plain lines, and `-Progress` prints one summary line after the
-    playback; keys that stop arriving mid-playback turn the player into
-    the hands-free player.
+    playback; keys that are unavailable, or stop arriving mid-playback,
+    turn the player into the hands-free player instead of leaving it
+    waiting for a key.
   - The console is handed back exactly as it was found after every
     outcome (quit, end, Ctrl+C): the output encoding (as before), plus -
     on Windows, where a fresh PowerShell 7 console starts without it -

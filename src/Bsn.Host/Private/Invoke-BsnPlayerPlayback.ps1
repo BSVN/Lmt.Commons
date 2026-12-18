@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     The player engine behind Show-InteractiveTranscript (issue #19), used
-    when -Interactive or -Progress is asked for. The default raw replay has
+    when -Player or -Progress is asked for. The default raw replay has
     its own loop (Invoke-BsnRawCastPlayback) and stays byte-for-byte what it
     always was; this one adds what the raw loop must never do - read keys,
     paint a status bar, jump in the timeline.
@@ -48,7 +48,7 @@ function Invoke-BsnPlayerPlayback {
 
         [double]$IdleTimeLimit = 0,
 
-        [switch]$Interactive,
+        [switch]$Player,
 
         [switch]$Progress,
 
@@ -78,22 +78,22 @@ function Invoke-BsnPlayerPlayback {
         Rows        = 0
         Width       = [int]$Console.Width
         Height      = [int]$Console.Height
-        Interactive = $Interactive.IsPresent
+        Player = $Player.IsPresent
     }
     if ($Console.OutputConsole) {
-        if ($Interactive.IsPresent) { $chrome.Rows = 3 }
+        if ($Player.IsPresent) { $chrome.Rows = 3 }
         elseif ($Progress.IsPresent) { $chrome.Rows = 1 }
     }
     if (($chrome.Rows -gt 0) -and ($Console.Width -ge 40) -and ($Console.Height -gt $chrome.Rows)) {
         $chrome.Token = Enter-BsnPlayerChrome
         $chrome.Pinned = ($null -ne $chrome.Token)
     }
-    $keysUsable = $Interactive.IsPresent -and $Console.InputInteractive
+    $keysUsable = $Player.IsPresent -and $Console.InputInteractive
 
     if (($chrome.Rows -gt 0) -and (-not $chrome.Pinned)) {
         Write-Verbose -Message 'The console cannot show a status bar (no VT processing, redirected output, or too small): the playback continues without the live bar.'
     }
-    if ($Interactive.IsPresent -and (-not $keysUsable)) {
+    if ($Player.IsPresent -and (-not $keysUsable)) {
         Write-Verbose -Message 'Standard input cannot deliver keys: the playback continues without key handling.'
     }
 
@@ -119,9 +119,11 @@ function Invoke-BsnPlayerPlayback {
             StartShown       = $false
             CursorAfterOutput = $false
         }
-        if ($Interactive.IsPresent) {
+        if ($Player.IsPresent -and $keysUsable) {
             # Only the very first pass opens on the start frame; a looped or
-            # replayed pass starts playing right away.
+            # replayed pass starts playing right away. Without usable keys
+            # nothing could ever leave the frame, so the playback then plays
+            # like the hands-free player from the start.
             $play.Mode = 'Start'
         }
 
@@ -157,13 +159,13 @@ function Invoke-BsnPlayerPlayback {
                         $play.Restart = $true
                         $forceStatus = $false
                     }
-                    elseif (-not ($Interactive.IsPresent -and $keysUsable)) {
+                    elseif (-not ($Player.IsPresent -and $keysUsable)) {
                         # Only an interactive player waits on the ended frame.
                         $play.Quit = $true
                     }
                 }
 
-                if (($forceStatus -or ($play.Wall -ge $nextStatusWall)) -and ($chrome.Pinned -or $Interactive.IsPresent)) {
+                if (($forceStatus -or ($play.Wall -ge $nextStatusWall)) -and ($chrome.Pinned -or $Player.IsPresent)) {
                     Show-BsnPlayerStatus -Play $play -Info $Info -Glyphs $Glyphs -Chrome $chrome -Force:$forceStatus
                     $forceStatus = $false
                     $nextStatusWall = $play.Wall + $statusRefreshSeconds
@@ -292,7 +294,7 @@ function Invoke-BsnPlayerPlayback {
             $play.Pass++
         }
 
-        if ($Progress.IsPresent -and (-not $Interactive.IsPresent) -and (-not $chrome.Pinned)) {
+        if ($Progress.IsPresent -and (-not $Player.IsPresent) -and (-not $chrome.Pinned)) {
             $windowEnd = $null
             if ([double]$Span.End -lt [double]$Info.RecordingDuration) {
                 $windowEnd = [Nullable[double]]([double]$Span.End)

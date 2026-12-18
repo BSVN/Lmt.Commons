@@ -65,12 +65,12 @@ BeforeAll {
 
     $script:ChildScriptPath = Join-Path -Path $script:WorkDirectory -ChildPath 'show-player-child.ps1'
     @'
-param($ModuleRoot, $CastPath, [switch]$Interactive, [switch]$Progress, [switch]$LoopSwitch, [int]$LoopCount = 0, [string]$Start = '', [string]$End = '')
+param($ModuleRoot, $CastPath, [switch]$Player, [switch]$Progress, [switch]$LoopSwitch, [int]$LoopCount = 0, [string]$Start = '', [string]$End = '')
 $ErrorActionPreference = 'Stop'
 $env:PSModulePath = (Split-Path -Parent -Path $ModuleRoot) + [System.IO.Path]::PathSeparator + $env:PSModulePath
 Import-Module (Join-Path $ModuleRoot 'Bsn.Host.psd1') -Force
 $parameters = @{ Path = $CastPath; Speed = 100 }
-if ($Interactive) { $parameters.Interactive = $true }
+if ($Player) { $parameters.Player = $true }
 if ($Progress) { $parameters.Progress = $true }
 if ($LoopSwitch) { $parameters.Loop = $true }
 if ($LoopCount -gt 0) { $parameters.LoopCount = $LoopCount }
@@ -86,10 +86,10 @@ catch {
 }
 '@ | Set-Content -LiteralPath $script:ChildScriptPath -Encoding UTF8
 
-    function Invoke-Player {
+    function Invoke-TestPlayer {
         param(
             $Window = $script:LongCast,
-            [switch]$Interactive,
+            [switch]$Player,
             [switch]$Progress,
             [int]$LoopCount = 1,
             [double]$Speed = 1,
@@ -101,10 +101,10 @@ catch {
         $glyphs = if ($Unicode.IsPresent) { & $script:HostModule { Set-StrictMode -Version Latest; Get-BsnPlayerGlyphSet -Unicode } } else { $script:AsciiGlyphs }
         $console = $script:Console
         $output = & $script:HostModule {
-            param($span, $info, $glyphs, $console, $speed, $idle, $interactive, $progress, $loop)
+            param($span, $info, $glyphs, $console, $speed, $idle, $playerMode, $progress, $loop)
 Set-StrictMode -Version Latest
-            Invoke-BsnPlayerPlayback -Span $span -Info $info -Glyphs $glyphs -Console $console -Speed $speed -IdleTimeLimit $idle -Interactive:$interactive -Progress:$progress -LoopCount $loop -Verbose 4>&1
-        } $Window.Span $Window.Info $glyphs $console $Speed $IdleTimeLimit $Interactive.IsPresent $Progress.IsPresent $LoopCount
+            Invoke-BsnPlayerPlayback -Span $span -Info $info -Glyphs $glyphs -Console $console -Speed $speed -IdleTimeLimit $idle -Player:$playerMode -Progress:$progress -LoopCount $loop -Verbose 4>&1
+        } $Window.Span $Window.Info $glyphs $console $Speed $IdleTimeLimit $Player.IsPresent $Progress.IsPresent $LoopCount
         if ($VerboseLog.IsPresent) {
             # The engine writes nothing to the pipeline: the verbose stream
             # (merged into the output) is all there is.
@@ -194,7 +194,7 @@ Set-StrictMode -Version Latest
     function Invoke-PlayerChild {
         param(
             [string]$Shell,
-            [switch]$Interactive,
+            [switch]$Player,
             [switch]$Progress,
             [switch]$LoopSwitch,
             [int]$LoopCount = 0,
@@ -213,7 +213,7 @@ Set-StrictMode -Version Latest
             '-ModuleRoot', ('"{0}"' -f $script:ModuleRoot),
             '-CastPath', ('"{0}"' -f $script:CastPath)
         )
-        if ($Interactive.IsPresent) { $childArguments += '-Interactive' }
+        if ($Player.IsPresent) { $childArguments += '-Player' }
         if ($Progress.IsPresent) { $childArguments += '-Progress' }
         if ($LoopSwitch.IsPresent) { $childArguments += '-LoopSwitch' }
         if ($LoopCount -gt 0) { $childArguments += @('-LoopCount', [string]$LoopCount) }
@@ -320,7 +320,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0.6 -Action 'Pause'
             Add-Key -At 12 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             $script:Written[0].Kind | Should -Be 'Chrome' -Because 'the chrome is entered before anything is written'
             $script:Written[0].Text.StartsWith($script:Escape + '[?25l') | Should -BeTrue -Because 'the cursor is hidden first'
@@ -341,7 +341,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0 -Action 'Pause'
             Add-Key -At 12 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             (Get-EmittedClock 'L') | Should -Be 11
             $ended = @(Get-StatusPaintList | Where-Object { $_.Text.Contains('= 00:11 / 00:11') })
@@ -357,7 +357,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 2.4 -Action 'Pause'
             Add-Key -At 5 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             # Between 1.4 s and 2.4 s of wall time the recording stands at
             # 1.4 s; the event of 2 s then follows 0.6 s after the resume.
@@ -377,7 +377,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 2.6 -Action 'Forward5'
             Add-Key -At 3.2 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             (Get-OutputText) | Should -Be 'ABCDEFGHI'
             (Get-EmittedClock 'C') | Should -Be 2
@@ -394,7 +394,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 3.2 -Action 'Back5'
             Add-Key -At 5 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             $clears = @($script:Written | Where-Object { $_.Kind -eq 'Chrome' -and $_.Text.StartsWith($script:Escape + '[27;1H') })
             $clears.Count | Should -Be 1 -Because 'a backward seek rebuilds the screen: the replay area is cleared once'
@@ -410,7 +410,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 5.5 -Action 'Back5'
             Add-Key -At 7 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             (Get-EmittedClockList 'A') | Should -Be @(0, 5.5)
             (Get-EmittedClockList 'B') | Should -Be @(1, 6.0) -Because 'target 0.5 s: the event of 1 s follows its 0.5 s distance'
@@ -425,7 +425,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 1.2 -Action 'End'
             Add-Key -At 2 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             # +30 s from 0.3 s lands on the end of the 11 s window: B..L at once.
             (Get-EmittedClockList 'L') | Should -Be @(0.3, 1.2)
@@ -450,7 +450,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 1.6 -Action 'Slower'
             Add-Key -At 2.5 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             # 1.25x from 0.4 s: the remaining 0.6 s to B take 0.48 s.
             Assert-Near (Get-EmittedClock 'B') 0.88 -Because '1.25x'
@@ -467,7 +467,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0 -Action 'Pause'
             Add-Key -At 1.5 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             (Get-OutputText) | Should -Be 'AB'
             $script:Written[$script:Written.Count - 1].Kind | Should -Be 'Chrome'
@@ -480,7 +480,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 11.5 -Action 'Replay'
             Add-Key -At 13 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             (Get-EmittedClockList 'A') | Should -Be @(0, 11.5)
             (Get-EmittedClock 'B' -Last) | Should -Be 12.5 -Because 'the replayed pass keeps the recorded timing'
@@ -493,7 +493,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 11.5 -Action 'Back5'
             Add-Key -At 13.5 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             # Target 6 s: A..G are replayed at once, the event of 7 s follows 1 s later.
             (Get-EmittedClockList 'G') | Should -Be @(6, 11.5)
@@ -504,7 +504,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0 -Action 'Pause'
             Add-Key -At 23.5 -Action 'Quit'
 
-            Invoke-Player -Interactive -LoopCount 3
+            Invoke-TestPlayer -Player -LoopCount 3
 
             (Get-EmittedClockList 'A') | Should -Be @(0, 11, 22)
             (Get-EmittedClockList 'L') | Should -Be @(11, 22)
@@ -515,7 +515,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0 -Action 'Pause'
             Add-Key -At 12.5 -Action 'Quit'
 
-            Invoke-Player -Interactive -LoopCount 0
+            Invoke-TestPlayer -Player -LoopCount 0
 
             (Get-OutputText) | Should -Be ('ABCDEFGHIJKL' + 'AB')
             $script:ExitedChrome | Should -BeTrue
@@ -527,7 +527,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0.4 -Action 'Faster'
             Add-Key -At 8.2 -Action 'Quit'
 
-            Invoke-Player -Interactive -LoopCount 0
+            Invoke-TestPlayer -Player -LoopCount 0
 
             # Pass 1 runs at 1.5x, ends after 7.4333 s of wall time and goes
             # straight into pass 2, again at 1.5x.
@@ -539,7 +539,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
 
     Context 'status line without keys (-Progress)' {
         It 'plays at once, paints a single status row, reads no key and exits the chrome at the end' {
-            Invoke-Player -Progress
+            Invoke-TestPlayer -Progress
 
             Should -Invoke Read-BsnPlayerKey -ModuleName 'Bsn.Host' -Times 0 -Exactly
             (Get-OutputText) | Should -Be 'ABCDEFGHIJKL'
@@ -562,7 +562,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             $burst += , @(5.0, 'o', 'END')
             $window = Get-Window -Path (Write-CastFile -Name 'burst.cast' -Events $burst)
 
-            Invoke-Player -Progress -Window $window
+            Invoke-TestPlayer -Progress -Window $window
 
             (Get-OutputText) | Should -Be ((@(foreach ($i in 0..39) { '{0:X2}' -f $i }) -join '') + 'END')
             $firstSecond = @(Get-StatusPaintList | Where-Object { $_.Clock -lt 1.5 })
@@ -572,7 +572,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         }
 
         It 'follows the playback: the clock, the bar and the percentage advance' {
-            Invoke-Player -Progress
+            Invoke-TestPlayer -Progress
 
             $bar = @(Get-StatusPaintList | ForEach-Object -Process { $_.Text })
             $bar[0].Contains('> 00:00 / 00:11') | Should -BeTrue
@@ -587,7 +587,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         }
 
         It 'loops -Loop <n> times and clears the screen between the passes' {
-            Invoke-Player -Progress -LoopCount 2
+            Invoke-TestPlayer -Progress -LoopCount 2
 
             (Get-OutputText) | Should -Be ('ABCDEFGHIJKL' * 2)
             # With one status row the replay area ends on row 29: that is
@@ -600,10 +600,36 @@ Describe 'Invoke-BsnPlayerPlayback' {
             $sparse = Write-CastFile -Name 'sparse.cast' -Events @(@(0.0, 'o', 'A'), @(10.0, 'o', 'B'))
             $window = Get-Window -Path $sparse
 
-            Invoke-Player -Progress -IdleTimeLimit 1 -Window $window
+            Invoke-TestPlayer -Progress -IdleTimeLimit 1 -Window $window
 
             (Get-EmittedClock 'B') | Should -Be 1 -Because 'a 10 s pause is cut to the 1 s limit'
             @(Get-StatusPaintList | Where-Object { $_.Text.Contains('= 00:10 / 00:10') -and $_.Text.Contains('100.0%') }).Count | Should -BeGreaterThan 0
+        }
+
+        It 'accounts sub-millisecond gaps without sleeping at all' {
+            # Gaps below half a millisecond round to zero: the event is due
+            # at once, and the clock still accounts the nominal gap (as the
+            # raw replay does) so the position never stands still.
+            $dense = @'
+{"version": 2, "width": 80, "height": 24, "timestamp": 1793895000}
+[0, "o", "a"]
+[0.0003, "o", "b"]
+[0.0006, "o", "c"]
+[0.0009, "o", "d"]
+[1, "o", "E"]
+'@ -split "`r?`n"
+            $densePath = Join-Path -Path $script:WorkDirectory -ChildPath 'dense.cast'
+            Set-Content -LiteralPath $densePath -Value $dense -Encoding UTF8
+            $window = Get-Window -Path $densePath
+
+            Invoke-TestPlayer -Progress -Window $window
+
+            (Get-OutputText) | Should -Be 'abcdE'
+            @($script:Slices | Where-Object { $_ -lt 1 }).Count | Should -Be 0 -Because 'a gap too short to sleep is not handed to the sleep at all'
+            @(Get-OutputWrite -Text 'd')[0].Clock | Should -Be 0 -Because 'the four dense events are written back to back'
+            # The three sub-millisecond gaps are still accounted for on the
+            # clock (0.9 ms in all), so the gap to E is waited from there.
+            Assert-Near (Get-EmittedClock 'E') 0.9991 -Because 'the nominal sub-millisecond gaps count, and the 1 s gap to E is waited in full'
         }
     }
 
@@ -614,7 +640,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 5.2 -Action 'Quit'
 
             $window = Get-Window -Path $script:CastPath -Start 2
-            Invoke-Player -Interactive -Window $window
+            Invoke-TestPlayer -Player -Window $window
 
             # C (2 s) plays at once; at 4.0 s G is due and plays, then the
             # seek rebuilds the screen for window time 0 (= 2 s): C again.
@@ -634,7 +660,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 2.7 -Action 'Pause'
             Add-Key -At 3.2 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             @(Get-ChromeTextList).Count | Should -Be 0 -Because 'no VT chrome without a console that can pin it'
             $lines = Get-LineList
@@ -655,7 +681,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         It 'with redirected standard output -Progress prints exactly one summary line after the playback' {
             $script:Console = @{ InputInteractive = $false; OutputConsole = $false; Width = 0; Height = 0 }
 
-            Invoke-Player -Progress
+            Invoke-TestPlayer -Progress
 
             @(Get-ChromeTextList).Count | Should -Be 0
             @(Get-LineList).Count | Should -Be 1
@@ -668,7 +694,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             $script:Console = @{ InputInteractive = $false; OutputConsole = $false; Width = 0; Height = 0 }
             $window = Get-Window -Path $script:CastPath -Start 2 -End 5
 
-            Invoke-Player -Progress -Window $window -LoopCount 2 -Speed 4
+            Invoke-TestPlayer -Progress -Window $window -LoopCount 2 -Speed 4
 
             @(Get-LineList).Count | Should -Be 1
             @(Get-LineList)[0] | Should -Be ([Environment]::NewLine + 'Played 00:03 of 00:11 (00:02-00:05, 4 events, 2 passes) at speed x4.0.')
@@ -680,7 +706,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0 -Action 'Pause'
             Add-Key -At 0.5 -Action 'Quit'
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             Should -Invoke Enter-BsnPlayerChrome -ModuleName 'Bsn.Host' -Times 0 -Exactly
             Should -Invoke Exit-BsnPlayerChrome -ModuleName 'Bsn.Host' -Times 0 -Exactly
@@ -690,7 +716,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         It 'pins nothing without a row left for the replay' {
             $script:Console = @{ InputInteractive = $true; OutputConsole = $true; Width = 80; Height = 1 }
 
-            Invoke-Player -Progress
+            Invoke-TestPlayer -Progress
 
             Should -Invoke Enter-BsnPlayerChrome -ModuleName 'Bsn.Host' -Times 0 -Exactly
             @(Get-LineList).Count | Should -Be 1
@@ -700,7 +726,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         It 'keeps playing when keys can no longer be read, like the hands-free player' {
             $script:KeyReaderFails = $true
 
-            $verbose = Invoke-Player -Interactive -VerboseLog
+            $verbose = Invoke-TestPlayer -Player -VerboseLog
 
             (Get-OutputText) | Should -Be 'ABCDEFGHIJKL'
             (Get-EmittedClock 'A') | Should -Be 0 -Because 'nothing can leave the start frame: the playback starts by itself'
@@ -716,7 +742,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             # could ever resume it, so the player resumes by itself.
             $script:KeyReaderFailsAfter = 1.3
 
-            Invoke-Player -Interactive
+            Invoke-TestPlayer -Player
 
             (Get-OutputText) | Should -Be 'ABCDEFGHIJKL'
             $resumed = (Get-EmittedClock 'C')
@@ -729,7 +755,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
             Add-Key -At 0.5 -Action 'Pause'
             Add-Key -At 1 -Action 'Quit'
 
-            Invoke-Player -Interactive -Unicode
+            Invoke-TestPlayer -Player -Unicode
 
             # Paint 0 is the start frame; paint 1 follows the first key (playing).
             $playing = @(Get-StatusPaintList)[1].Text
@@ -737,6 +763,57 @@ Describe 'Invoke-BsnPlayerPlayback' {
             $playing.Contains($script:Escape + '[7m') | Should -BeFalse -Because 'nothing is paused while playing'
             $paused = @(Get-StatusPaintList | Where-Object { $_.Text.Contains($script:Escape + '[7m') })
             $paused.Count | Should -BeGreaterThan 0 -Because 'the paused state is marked in inverse video'
+        }
+
+        It 'plays like the hands-free player when standard input cannot deliver keys from the start' {
+            # Show-InteractiveTranscript refuses this combination up front;
+            # the engine itself must still not sit on a start frame that no
+            # key could ever leave.
+            $script:Console = @{ InputInteractive = $false; OutputConsole = $true; Width = 80; Height = 30 }
+
+            $verbose = Invoke-TestPlayer -Player -VerboseLog
+
+            ($verbose -join ' ') | Should -BeLike '*Standard input cannot deliver keys*'
+            @(Get-StatusPaintList | Where-Object { $_.Text.Contains('Bsn.Host transcript player') }).Count | Should -Be 0 -Because 'no start frame without keys'
+            (Get-OutputText) | Should -Be 'ABCDEFGHIJKL'
+            (Get-EmittedClock 'L') | Should -Be 11 -Because 'the playback runs to the end and leaves'
+            $script:ExitedChrome | Should -BeTrue
+        }
+
+        It 'names the keys of the ended frame as a plain line when no bar can be pinned' {
+            $script:ChromeToken = $null
+            Add-Key -At 0 -Action 'Pause'
+            Add-Key -At 12 -Action 'Quit'
+
+            Invoke-TestPlayer -Player
+
+            $lines = @(Get-LineList)
+            # The ended state is reported right after the last output, so
+            # that line starts with its own line break.
+            $lines[-2] | Should -BeLike '*= 00:11 / 00:11*' -Because 'the ended state is reported'
+            $lines[-2].StartsWith([Environment]::NewLine) | Should -BeTrue
+            $lines[-1] | Should -Be 'r replay | q quit' -Because 'the hints shrink to what still applies'
+        }
+
+        It 'falls back to the nominal slice when the sleep seam reports no elapsed time' {
+            # A timer that measured nothing must not stall the clock: the
+            # slice counts for what was asked for.
+            $script:SleepCalls = 0
+            Mock Wait-BsnPlaybackSlice -ModuleName 'Bsn.Host' {
+                param($Milliseconds)
+                $script:SleepCalls++
+                $script:Clock += $Milliseconds / 1000.0
+                if ($script:SleepCalls -eq 1) { return 0 }
+                return $Milliseconds / 1000.0
+            }
+            Add-Key -At 0 -Action 'Pause'
+            Add-Key -At 1.5 -Action 'Quit'
+
+            Invoke-TestPlayer -Player
+
+            $script:SleepCalls | Should -BeGreaterThan 1
+            (Get-OutputText) | Should -Be 'AB'
+            (Get-EmittedClock 'B') | Should -Be 1 -Because 'the first slice counted for its nominal duration, so B is not late'
         }
     }
 
@@ -755,7 +832,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         }
 
         It 'restores the scroll region and the hidden cursor after a replayed sequence changed them' {
-            Invoke-Player -Progress -Window $script:ModeWindow
+            Invoke-TestPlayer -Progress -Window $script:ModeWindow
 
             $afterAltScreen = Get-WriteAfterOutput ($script:Escape + '[?1049h')
             $afterAltScreen.Text | Should -Be $script:Reassert -Because 'the alternate screen is a terminal mode change'
@@ -764,7 +841,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         }
 
         It 'leaves the chrome alone after plain output and cursor moves' {
-            Invoke-Player -Progress -Window $script:ModeWindow
+            Invoke-TestPlayer -Progress -Window $script:ModeWindow
 
             (Get-WriteAfterOutput 'plain').Text | Should -Not -Be $script:Reassert -Because 'nothing needs restoring after plain text'
             (Get-WriteAfterOutput ($script:Escape + '[H')).Text | Should -Not -Be $script:Reassert -Because 'a cursor move is not a terminal mode'
@@ -774,7 +851,7 @@ Describe 'Invoke-BsnPlayerPlayback' {
         It 'does not restore anything while no bar is pinned' {
             $script:ChromeToken = $null
 
-            Invoke-Player -Progress -Window $script:ModeWindow
+            Invoke-TestPlayer -Progress -Window $script:ModeWindow
 
             @(Get-ChromeTextList).Count | Should -Be 0
         }
@@ -794,10 +871,10 @@ Describe 'Show-InteractiveTranscript (player parameters)' {
         }
         Mock Test-BsnPlayerConsole -ModuleName 'Bsn.Host' { return $script:Console }
         Mock Invoke-BsnPlayerPlayback -ModuleName 'Bsn.Host' {
-            param($Span, $Info, $Glyphs, $Console, $Speed, $IdleTimeLimit, $Interactive, $Progress, $LoopCount)
+            param($Span, $Info, $Glyphs, $Console, $Speed, $IdleTimeLimit, $Player, $Progress, $LoopCount)
             $script:PlayerCalls.Add(@{
                 Span = $Span; Info = $Info; Glyphs = $Glyphs; Console = $Console; Speed = $Speed
-                IdleTimeLimit = $IdleTimeLimit; Interactive = $Interactive.IsPresent; Progress = $Progress.IsPresent; LoopCount = $LoopCount
+                IdleTimeLimit = $IdleTimeLimit; Player = $Player.IsPresent; Progress = $Progress.IsPresent; LoopCount = $LoopCount
             })
         }
         Mock Invoke-BsnRawCastPlayback -ModuleName 'Bsn.Host' {
@@ -839,13 +916,13 @@ Describe 'Show-InteractiveTranscript (player parameters)' {
     }
 
     It 'passes the window, loop count, speed and glyph set to the player' {
-        Show-InteractiveTranscript -Path $script:CastPath -Interactive -Start 00:00:01 -End 00:00:03 -Loop -LoopCount 2 -Speed 2 -IdleTimeLimit 0.5
+        Show-InteractiveTranscript -Path $script:CastPath -Player -Start 00:00:01 -End 00:00:03 -Loop -LoopCount 2 -Speed 2 -IdleTimeLimit 0.5
 
         $call = $script:PlayerCalls[0]
         $call.LoopCount | Should -Be 2
         $call.Speed | Should -Be 2
         $call.IdleTimeLimit | Should -Be 0.5
-        $call.Interactive | Should -BeTrue
+        $call.Player | Should -BeTrue
         $call.Progress | Should -BeFalse
         (@($call.Span.Events | ForEach-Object -Process { $_[0] }) -join ',') | Should -Be '1,2,3' -Because 'the events at 1 .. 3 s (bounds inclusive)'
         $call.Span.Start | Should -Be 1
@@ -868,24 +945,24 @@ Describe 'Show-InteractiveTranscript (player parameters)' {
 [0, "o", "v3"]
 '@ | Set-Content -LiteralPath $v3Path -Encoding UTF8
 
-        Show-InteractiveTranscript -Path $v3Path -Interactive
+        Show-InteractiveTranscript -Path $v3Path -Player
 
         $script:PlayerCalls[0].Info.CastWidth | Should -Be 132
         $script:PlayerCalls[0].Info.CastHeight | Should -Be 43
     }
 
-    It 'routes -Progress without -Interactive to the player as well' {
+    It 'routes -Progress without -Player to the player as well' {
         Show-InteractiveTranscript -Path $script:CastPath -Progress
 
-        $script:PlayerCalls[0].Interactive | Should -BeFalse
+        $script:PlayerCalls[0].Player | Should -BeFalse
         $script:PlayerCalls[0].Progress | Should -BeTrue
         Should -Invoke Invoke-BsnRawCastPlayback -ModuleName 'Bsn.Host' -Times 0 -Exactly
     }
 
-    It 'refuses -Interactive without console input before the console is touched' {
+    It 'refuses -Player without console input before the console is touched' {
         $script:Console.InputInteractive = $false
 
-        { Show-InteractiveTranscript -Path $script:CastPath -Interactive } | Should -Throw '*standard input is redirected or there is no console*leave -Interactive out*'
+        { Show-InteractiveTranscript -Path $script:CastPath -Player } | Should -Throw '*standard input is redirected or there is no console*leave -Player out*'
 
         Should -Invoke Invoke-BsnPlayerPlayback -ModuleName 'Bsn.Host' -Times 0 -Exactly
         Should -Invoke Invoke-BsnRawCastPlayback -ModuleName 'Bsn.Host' -Times 0 -Exactly
@@ -916,7 +993,7 @@ Describe 'Show-InteractiveTranscript (player parameters)' {
         try {
             [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding(437)
 
-            Show-InteractiveTranscript -Path $script:CastPath -Interactive
+            Show-InteractiveTranscript -Path $script:CastPath -Player
             Show-InteractiveTranscript -Path $script:CastPath -Progress
 
             [Console]::OutputEncoding.CodePage | Should -Be 437 -Because 'the playback must restore the console output encoding it found'
@@ -951,6 +1028,28 @@ Describe 'Show-InteractiveTranscript (raw replay through the console seam)' {
         (-join @($script:Written | ForEach-Object -Process { $_.Text })) | Should -Be ('CDE' * 2)
         @($script:Written | Where-Object { $_.Kind -ne 'Output' }).Count | Should -Be 0
     }
+
+    It 'shortens long pauses to -IdleTimeLimit, exactly as before the player existed' {
+        # The raw loop's sleep requests, captured in place of the real sleeps.
+        $script:Sleeps = [System.Collections.Generic.List[int]]::new()
+        Mock Start-Sleep -ModuleName 'Bsn.Host' {
+            param($Milliseconds)
+            $script:Sleeps.Add([int]$Milliseconds)
+        }
+
+        Show-InteractiveTranscript -Path $script:CastPath -Speed 100
+
+        $script:Sleeps.Count | Should -Be 11 -Because 'one pause after the first event'
+        ($script:Sleeps | Measure-Object -Maximum).Maximum | Should -Be 10 -Because 'a 1 s gap at 100x is asked for as 10 ms'
+
+        # The limit is in recording time, applied before the speed: at
+        # original speed the 1 s gaps are cut to 4 ms each.
+        $script:Sleeps.Clear()
+        Show-InteractiveTranscript -Path $script:CastPath -IdleTimeLimit 0.004
+
+        (@($script:Sleeps | Where-Object { $_ -ne 4 })).Count | Should -Be 0 -Because 'every gap is cut to the 4 ms limit'
+        (-join @($script:Written | ForEach-Object -Process { $_.Text })).EndsWith('ABCDEFGHIJKL') | Should -BeTrue -Because 'the clamp changes timing only, never the output'
+    }
 }
 
 Describe 'Show-InteractiveTranscript (player in a child process)' {
@@ -976,12 +1075,12 @@ Describe 'Show-InteractiveTranscript (player in a child process)' {
         $run.Output | Should -BeExactly ('ABCDEFGHIJKL' + [Environment]::NewLine + 'Played 00:11 (12 events) at speed x100.0.' + [Environment]::NewLine)
     }
 
-    It 'fails -Interactive with redirected standard input up front, writing nothing' {
-        $run = Invoke-PlayerChild -Shell 'pwsh' -Interactive
+    It 'fails -Player with redirected standard input up front, writing nothing' {
+        $run = Invoke-PlayerChild -Shell 'pwsh' -Player
 
         $run.ExitCode | Should -Be 1
         $run.Output | Should -Be ''
-        $run.Error | Should -BeLike '*standard input is redirected*leave -Interactive out*'
+        $run.Error | Should -BeLike '*standard input is redirected*leave -Player out*'
     }
 
     It 'does the same in Windows PowerShell 5.1' {
@@ -1002,9 +1101,74 @@ Describe 'Show-InteractiveTranscript (player in a child process)' {
         $progress = Invoke-PlayerChild -Shell 'powershell.exe' -Progress
         $progress.Output | Should -BeExactly ('ABCDEFGHIJKL' + [Environment]::NewLine + 'Played 00:11 (12 events) at speed x100.0.' + [Environment]::NewLine)
 
-        $interactive = Invoke-PlayerChild -Shell 'powershell.exe' -Interactive
-        $interactive.ExitCode | Should -Be 1
-        $interactive.Output | Should -Be ''
-        $interactive.Error | Should -BeLike '*standard input is redirected*'
+        $playerRun = Invoke-PlayerChild -Shell 'powershell.exe' -Player
+        $playerRun.ExitCode | Should -Be 1
+        $playerRun.Output | Should -Be ''
+        $playerRun.Error | Should -BeLike '*standard input is redirected*'
+    }
+}
+
+Describe 'Invoke-BsnPlayerAction (outside the playback loop)' {
+    BeforeEach {
+        $script:Chrome = @{ Pinned = $false; Height = 30; Rows = 3 }
+    }
+
+    It 'reports an action it does not know as a no-op and leaves the playback untouched' {
+        $play = @{ Mode = 'Playing'; Index = 3; Reference = 3.0; Fraction = 0.0; Position = 3.0; Speed = 1; SeekLabel = $null; SeekWall = -1.0; Wall = 0.0; Quit = $false; Restart = $false; CursorAfterOutput = $false }
+
+        $result = & $script:HostModule { param($p, $c) Set-StrictMode -Version Latest; Invoke-BsnPlayerAction -Play $p -Action 'Frobnicate' -Events @() -SpanStart 0 -Duration 11 -Chrome $c } $play $script:Chrome
+
+        $result | Should -Be 'None'
+        $play.Mode | Should -Be 'Playing'
+        $play.Position | Should -Be 3
+        $play.Quit | Should -BeFalse
+        $play.Restart | Should -BeFalse
+    }
+
+    It 'ignores the pause key on the ended frame, where only replay and quit apply' {
+        $play = @{ Mode = 'Ended'; Index = 11; Reference = 11.0; Fraction = 0.0; Position = 11.0; Speed = 1; SeekLabel = $null; SeekWall = -1.0; Wall = 0.0; Quit = $false; Restart = $false; CursorAfterOutput = $true }
+
+        $result = & $script:HostModule { param($p, $c) Set-StrictMode -Version Latest; Invoke-BsnPlayerAction -Play $p -Action 'Pause' -Events @() -SpanStart 0 -Duration 11 -Chrome $c } $play $script:Chrome
+
+        $result | Should -Be 'None' -Because 'nothing changes, so nothing is repainted'
+        $play.Mode | Should -Be 'Ended' -Because 'the player stays on the ended frame'
+    }
+
+    It 'takes replay from the ended frame' {
+        $play = @{ Mode = 'Ended'; Index = 11; Reference = 11.0; Fraction = 0.0; Position = 11.0; Speed = 1; SeekLabel = $null; SeekWall = -1.0; Wall = 0.0; Quit = $false; Restart = $false; CursorAfterOutput = $true }
+
+        $result = & $script:HostModule { param($p, $c) Set-StrictMode -Version Latest; Invoke-BsnPlayerAction -Play $p -Action 'Replay' -Events @() -SpanStart 0 -Duration 11 -Chrome $c } $play $script:Chrome
+
+        $result | Should -Be 'Restart'
+        $play.Restart | Should -BeTrue
+        $play.Quit | Should -BeFalse
+    }
+}
+
+Describe 'Wait-BsnPlaybackSlice (the real seam, unmocked)' {
+    # The playback tests mock this seam to drive a fake clock; these call
+    # the real one, which is what keeps the replay on the recording's clock
+    # however coarse the OS timer is.
+    It 'waits at least the requested time and reports how long it really took' {
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $slept = & $script:HostModule { Set-StrictMode -Version Latest; Wait-BsnPlaybackSlice -Milliseconds 15 }
+        $clock.Stop()
+
+        $slept | Should -BeGreaterOrEqual 0.015
+        $slept | Should -BeLessThan 5 -Because 'it is a 15 ms slice, not a hang'
+        $clock.Elapsed.TotalSeconds | Should -BeGreaterOrEqual 0.015 -Because 'the caller is really delayed for the slice'
+    }
+
+    It 'returns without waiting for a zero-length slice' {
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $slept = & $script:HostModule { Set-StrictMode -Version Latest; Wait-BsnPlaybackSlice -Milliseconds 0 }
+        $clock.Stop()
+
+        $slept | Should -BeGreaterOrEqual 0
+        $clock.Elapsed.TotalSeconds | Should -BeLessThan 0.015
+    }
+
+    It 'rejects a negative slice' {
+        { & $script:HostModule { Wait-BsnPlaybackSlice -Milliseconds -1 } } | Should -Throw '*less than the minimum*'
     }
 }

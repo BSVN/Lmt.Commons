@@ -383,7 +383,7 @@ before:
     and runs with the invariant culture (`LANG=C.UTF-8`). A test names
     no built-in about topic and sets a session culture itself.
 - The playback player of `Show-InteractiveTranscript` (issue #19) keeps its
-  contract in code structure. Without `-Interactive`/`-Progress` the cmdlet
+  contract in code structure. Without `-Player`/`-Progress` the cmdlet
   runs `Invoke-BsnRawCastPlayback`, which writes nothing but the cast's own
   output events: keep that loop byte-for-byte raw (it is what CI and piped
   consumers rely on). The player engine (`Invoke-BsnPlayerPlayback`)
@@ -408,6 +408,23 @@ before:
   pass while the same function fails in production (it let an undefined
   variable through the first player unit tests; the real-terminal run
   caught it). The player tests show the pattern.
+- `It -ForEach` binds its data when the `It` is DEFINED, not when it runs.
+  An inline array or a plain variable assigned in the block body expands;
+  a variable from `BeforeAll` - and any `$script:`-scoped variable anywhere
+  - silently yields ZERO tests: nothing fails, the container is `NotRun`,
+  so even a guard in `AfterAll` never runs. Verified on Pester 5.9.1 on
+  both editions; `BeforeDiscovery` also works. For a table of cases prefer
+  a `BeforeAll` variable walked by one `It` that reports every mismatch,
+  or inline `-ForEach` data used through `$_` only. Codecov's patch comment
+  exposed the first occurrence (a "tested" function at 0% coverage); when
+  tests are added, also check that each runner's test count rises by the
+  number added.
+- `ConsoleKeyInfo` test data: the constructor takes three booleans (shift,
+  alt, control), not a `ConsoleModifiers` value, and modifier flags must be
+  resolved by name (`ConsoleModifiers` is Alt = 1, Shift = 2, Control = 4).
+  .NET Framework has no `ConsoleModifiers.None` and no `ConsoleKey.None`
+  (.NET Core added them): use the zero flag there, and run the tests on
+  Windows PowerShell 5.1 as well as PowerShell 7.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace

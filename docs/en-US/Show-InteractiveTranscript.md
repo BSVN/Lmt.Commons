@@ -19,7 +19,7 @@ standard I/O and piping into another renderer keep working unchanged.
 
 ```powershell
 Show-InteractiveTranscript [-Path] <string> [-IdleTimeLimit <double>] [-Speed <double>]
-    [-Start <timespan>] [-End <timespan>] [-Interactive] [-Progress] [-Loop] [-LoopCount <int>]
+    [-Start <timespan>] [-End <timespan>] [-Player] [-Progress] [-Loop] [-LoopCount <int>]
 ```
 
 ## Parameters
@@ -41,12 +41,12 @@ Show-InteractiveTranscript [-Path] <string> [-IdleTimeLimit <double>] [-Speed <d
 - **End** - stops the playback at this position (a `TimeSpan`). Together
   with `-Start` it selects the part of the recording to review. Default:
   the end of the recording.
-- **Interactive** - runs the interactive player: pause/resume, seeking,
+- **Player** - runs the interactive player: pause/resume, seeking,
   speed keys, replay, quit and the status bar with key hints. Requires
   an interactive console (standard input not redirected).
 - **Progress** - shows a status line (position, progress bar,
   percentage, speed) during the playback without reading any key.
-  Implied by `-Interactive`, which shows the full three-row status bar.
+  Implied by `-Player`, which shows the full three-row status bar.
 - **Loop** - repeats the playback until it is quit: Ctrl+C, or `q` in
   the interactive player.
 - **LoopCount** - repeats the playback this many times (implies
@@ -71,10 +71,10 @@ Show-InteractiveTranscript -Path .\audit\session01.cast -Start 00:10:00 -End 00:
 ```
 
 Replays only the part of the recording between 10:00 and 12:30, with its
-original timing. Works without interactive mode.
+original timing. Works in the raw replay, without `-Player`.
 
 ```powershell
-Show-InteractiveTranscript -Path .\audit\session01.cast -Interactive
+Show-InteractiveTranscript -Path .\audit\session01.cast -Player
 ```
 
 Opens the interactive player: `Space` plays, then pause with `Space`,
@@ -96,7 +96,7 @@ are standard asciicast v2/v3 files.
 
 ## The interactive player
 
-`-Interactive` starts on a **start frame** that names the file, its
+`-Player` starts on a **start frame** that names the file, its
 duration and the keys, and waits: nothing plays until the first key.
 
 | Key | Action |
@@ -129,13 +129,13 @@ nothing is pinned.
 
 ## Consoles without the player's requirements
 
-- **`-Interactive` with redirected standard input** (CI, a scheduled job,
+- **`-Player` with redirected standard input** (CI, a scheduled job,
   an embedded shell) fails up front with a clear error instead of
-  hanging: run it from an interactive console, or leave `-Interactive`
+  hanging: run it from an interactive console, or leave `-Player`
   out - the time window, `-Loop`/`-LoopCount` and `-Progress` work
   without key handling.
 - **No status bar possible** (standard output redirected, a console
-  without VT processing, less than 40 columns): `-Interactive` keeps its
+  without VT processing, less than 40 columns): `-Player` keeps its
   keys and reports each state change as a plain line; `-Progress` prints
   one summary line after the playback.
 - The status glyphs follow the console encoding: Unicode on a UTF-8
@@ -160,7 +160,7 @@ nothing is pinned.
 - Recordings of full-screen TUI applications made at the current console
   height lose their bottom rows under the status bar: make the console
   taller than the recorded size (the start frame shows both), or play
-  without `-Interactive`/`-Progress`.
+  without `-Player`/`-Progress`.
 
 ## See also
 

@@ -55,7 +55,7 @@ Show-InteractiveTranscript .\demo.cast -Speed 4 -IdleTimeLimit 2
 Get-BsnHelp Get-ContosoReport -UICulture nl-NL
 
 # Or review it in the interactive player: pause, seek, speed, replay
-Show-InteractiveTranscript .\demo.cast -Interactive
+Show-InteractiveTranscript .\demo.cast -Player
 Show-InteractiveTranscript .\audit\session01.cast -Start 00:10:00 -End 00:12:30
 ```
 

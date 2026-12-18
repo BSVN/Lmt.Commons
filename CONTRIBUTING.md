@@ -62,6 +62,12 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   there for "redirected stdio" (see
   [tests/system/README.md](src/Bsn.Host/tests/system/README.md)); reproduce
   CI conditions locally, for example in WSL with stdin from `/dev/null`.
+- **Tests have to run at all.** A data-driven `It -ForEach` must not take
+  its data from `BeforeAll` or a `$script:` variable: Pester binds that
+  data when the test is defined and then silently yields no test, with
+  nothing failing. Use inline data, or a `BeforeAll` table walked by one
+  test (see [AGENTS.md](AGENTS.md)). When tests are added, check that the
+  test count rises by the number added.
 - **Every public cmdlet ships three doc artifacts**, updated together:
   comment-based help in the function, `en-US/about_*.help.txt`, and
   `docs/en-US/<Cmdlet>.md`. The Markdown pages feed the online help site
@@ -99,7 +105,7 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   list bundled assemblies in the module's `THIRD-PARTY-NOTICES.txt`.
 - Shared helpers belong in `src/Bsn.Common`, not duplicated in consumers.
 - **The default playback stays raw**: `Show-InteractiveTranscript`
-  without `-Interactive`/`-Progress` is a byte-for-byte replay of the
+  without `-Player`/`-Progress` is a byte-for-byte replay of the
   recorded output with nothing else written to the console (issue #19);
   player features are opt-in and pure player logic goes into the
   Pester-tested helpers. See [AGENTS.md](AGENTS.md) for the player's

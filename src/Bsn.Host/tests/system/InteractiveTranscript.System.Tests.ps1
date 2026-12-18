@@ -1393,7 +1393,7 @@ $before = Get-ConsoleState
 Write-Host 'PLAYER-START'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $parameters = @{ Path = $CastPath }
-if ($Mode -eq 'Interactive') { $parameters.Interactive = $true } else { $parameters.Progress = $true }
+if ($Mode -eq 'Player') { $parameters.Player = $true } else { $parameters.Progress = $true }
 Show-InteractiveTranscript @parameters
 $elapsed = $clock.Elapsed.TotalSeconds
 Write-Host ''
@@ -1437,10 +1437,25 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
             $tmux = Get-Command -Name 'tmux' -ErrorAction 'Stop'
             $sessionName = 'bsn-player-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
             $playerCommand = 'pwsh -NoProfile -ExecutionPolicy Bypass -File "{0}" -RepoRoot "{1}" -CastPath "{2}" -Mode Interactive -ResultPath "{3}"' -f $script:PlayerRunnerPath, $script:RepoRoot, $script:PlayerCastPath, $script:PlayerResultPath
-            $pane = {
-                param($target)
-                return ((& $tmux.Source capture-pane -t $target -p) -join [string][char]10)
+            # Waits until the rendered pane satisfies a condition and returns
+            # the pane text that did (or the last text on timeout, for the
+            # assertion to report). Every step waits for what it expects
+            # instead of sleeping a fixed time: starting pwsh and drawing
+            # the first frame takes anything from a few hundred
+            # milliseconds on a native filesystem to seconds on a loaded
+            # machine or a slow mount.
+            $waitPane = {
+                param([string]$Target, [scriptblock]$Until, [int]$TimeoutSeconds = 30)
+                $timer = [System.Diagnostics.Stopwatch]::StartNew()
+                $text = ''
+                do {
+                    $text = ((& $tmux.Source capture-pane -t $Target -p) -join [string][char]10)
+                    if (& $Until $text) { return $text }
+                    Start-Sleep -Milliseconds 150
+                } while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+                return $text
             }
+            $lineCount = { param([string]$Text) return @([regex]::Matches($Text, 'PLAYER-LINE-')).Count }
 
             try {
                 # A detached session needs no terminal of its own (it runs under CI's redirected stdio).
@@ -1448,8 +1463,7 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
                 & $tmux.Source set-option -t $sessionName remain-on-exit on
 
                 # The start frame waits for the first key.
-                Start-Sleep -Milliseconds 1500
-                $startFrame = & $pane $sessionName
+                $startFrame = & $waitPane $sessionName { param($text) $text -like '*Bsn.Host transcript player*' }
                 $startFrame | Should -BeLike '*Bsn.Host transcript player*' -Because 'the start frame names the file before the first key'
                 $startFrame | Should -BeLike '*Space play*' -Because 'the start frame names the keys'
                 $startFrame | Should -Not -BeLike '*PLAYER-LINE*' -Because 'nothing plays before the first key'
@@ -1459,33 +1473,33 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
                 [int](& $tmux.Source display-message -p -t $sessionName '#{cursor_y}') | Should -BeLessThan 27 -Because 'the status bar is painted without moving the replay cursor into it'
                 [int](& $tmux.Source display-message -p -t $sessionName '#{cursor_x}') | Should -Be 0
 
-                # Space plays; two seconds in, Left seeks back five seconds.
+                # Space plays. Once three recorded lines are on screen
+                # (about a second in), Left seeks back five seconds.
                 & $tmux.Source send-keys -t $sessionName Space
-                Start-Sleep -Milliseconds 2300
-                $playing = & $pane $sessionName
-                @([regex]::Matches($playing, 'PLAYER-LINE-')).Count | Should -BeGreaterThan 2 -Because 'the recording plays under the real terminal'
+                $null = & $waitPane $sessionName { param($text) (& $lineCount $text) -ge 3 }
+                $playing = & $waitPane $sessionName { param($text) $text -like '*00:0* / 00:09*' }
+                (& $lineCount $playing) | Should -BeGreaterThan 2 -Because 'the recording plays under the real terminal'
                 $playing | Should -BeLike '*00:0* / 00:09*' -Because 'the status bar shows the clock of the window'
 
+                # The screen is rebuilt from the start of the window: the
+                # lines start again at 01, and the bar shows the jump.
                 & $tmux.Source send-keys -t $sessionName Left
-                Start-Sleep -Milliseconds 600
-                $sought = & $pane $sessionName
-                # The screen was rebuilt from the start of the window: the
-                # lines start again at 01 (and at most the next one, half a
-                # second after it, has played since).
+                $sought = & $waitPane $sessionName { param($text) ($text -like '*PLAYER-LINE-01*') -and ($text -like '*-5s*') }
+                $sought | Should -BeLike '*PLAYER-LINE-01*' -Because 'a backward seek clears the screen and rebuilds it from the start of the window'
+                $sought | Should -BeLike '*-5s*' -Because 'the status shows the jump where the state glyph was'
                 $lineNumbers = @([regex]::Matches($sought, 'PLAYER-LINE-(\d+)') | ForEach-Object -Process { [int]$_.Groups[1].Value })
-                $lineNumbers.Count | Should -BeGreaterThan 0 -Because 'a backward seek clears the screen and rebuilds it from the start of the window'
+                # At most the next line, half a second after the first, has
+                # played since the seek.
                 $lineNumbers.Count | Should -BeLessOrEqual 2
                 ($lineNumbers -join ',') | Should -Be ((1..$lineNumbers.Count) -join ',') -Because 'the rebuilt screen shows what the recording showed at the start, in order'
-                $sought | Should -BeLike '*-5s*' -Because 'the status shows the jump where the state glyph was'
 
                 # p pauses: the recorded lines stop, the bar says so.
                 & $tmux.Source send-keys -t $sessionName p
-                Start-Sleep -Milliseconds 1500
-                $paused = & $pane $sessionName
+                $paused = & $waitPane $sessionName { param($text) $text -like '*PAUSED*' }
+                $paused | Should -BeLike '*PAUSED*' -Because 'the status bar marks the paused state'
                 Start-Sleep -Milliseconds 1200
                 $stillPaused = & $pane $sessionName
-                $paused | Should -BeLike '*PAUSED*' -Because 'the status bar marks the paused state'
-                @([regex]::Matches($stillPaused, 'PLAYER-LINE-')).Count | Should -Be @([regex]::Matches($paused, 'PLAYER-LINE-')).Count -Because 'a paused playback writes nothing'
+                (& $lineCount $stillPaused) | Should -Be (& $lineCount $paused) -Because 'a paused playback writes nothing'
 
                 # q quits: the player ends long before the recording would.
                 & $tmux.Source send-keys -t $sessionName q
@@ -1506,11 +1520,11 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
             $after | Should -BeLike '*PLAYER-AFTER-PLAYBACK*' -Because 'the shell that ran the player continues after the quit'
             $after | Should -Not -BeLike '*Space pause*' -Because 'the status bar is gone once the player exited'
             $after | Should -Not -BeLike '*00:0* / 00:09*' -Because 'no chrome is left on the terminal'
+            $after | Should -Not -BeLike '*PLAYER-LINE-20*' -Because 'the quit key ended the playback before the ten-second recording ran out'
 
             $outcome = Get-Content -LiteralPath $script:PlayerResultPath -Raw | ConvertFrom-Json
             Remove-Item -LiteralPath $script:PlayerResultPath -Force -ErrorAction 'SilentlyContinue'
-            $outcome.ElapsedSec | Should -BeGreaterThan 4.0 -Because 'the playback covered the start frame, 2.9 s of playing and the pause'
-            $outcome.ElapsedSec | Should -BeLessThan 9.5 -Because 'the quit key ended the playback before the ten-second recording ran out'
+            $outcome.ElapsedSec | Should -BeGreaterThan 2.0 -Because 'the playback covered a second of playing and the pause'
             $outcome.After.CodePage | Should -Be $outcome.Before.CodePage -Because 'the playback restores the console output encoding it found'
             $outcome.After.Width | Should -Be $outcome.Before.Width
             $outcome.After.Height | Should -Be $outcome.Before.Height

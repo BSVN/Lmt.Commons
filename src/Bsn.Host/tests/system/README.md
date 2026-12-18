@@ -169,7 +169,7 @@ CI builds it from source; skips gracefully if unavailable.
 ### 7. Playback player on a real console (issue #19)
 
 **What it validates**: the optional player of `Show-InteractiveTranscript`
-(`-Interactive`, `-Progress`) against real consoles, not the mocked seams
+(`-Player`, `-Progress`) against real consoles, not the mocked seams
 of its unit tests - and that the console is handed back exactly as it was
 found.
 

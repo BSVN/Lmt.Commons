@@ -53,10 +53,10 @@ to `?` on OEM-codepage consoles or in Windows PowerShell 5.1 hosts.
 By default the playback is the raw replay - byte for byte the recorded
 output, no key read, no status drawn - so CI, redirected standard I/O
 and piping keep working unchanged. Every player feature is an explicit
-opt-in: `-Interactive` runs the interactive player (pause/resume,
+opt-in: `-Player` runs the interactive player (pause/resume,
 seeking, speed keys, replay, quit, a status bar in the last console
 rows), `-Progress` shows the status line without reading keys.
-`-Interactive` needs a console to read keys from and fails up front
+`-Player` needs a console to read keys from and fails up front
 with redirected standard input; where no status bar can be pinned it
 reports state changes as plain lines and `-Progress` prints one summary
 line after the playback.

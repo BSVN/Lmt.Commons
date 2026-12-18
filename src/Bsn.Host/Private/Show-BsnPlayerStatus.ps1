@@ -12,7 +12,7 @@
     - no bar possible (no VT processing, redirected output, narrow console):
       the interactive player prints its state as plain lines instead, and
       only when the state changes (-Force) - the replayed stream is never
-      touched otherwise. Without -Interactive nothing is printed here; the
+      touched otherwise. Without -Player nothing is printed here; the
       playback's end is reported by a single summary line.
 #>
 function Show-BsnPlayerStatus {
@@ -38,7 +38,7 @@ function Show-BsnPlayerStatus {
     if ($size.Width -gt 0) { $Chrome.Width = $size.Width }
 
     if ($Chrome.Pinned) {
-        $sequence = Format-BsnPlayerChromeSequence -Kind 'Draw' -Height $Chrome.Height -Rows $Chrome.Rows -Play $Play -Info $Info -Glyphs $Glyphs -Interactive:$Chrome.Interactive -Width $Chrome.Width
+        $sequence = Format-BsnPlayerChromeSequence -Kind 'Draw' -Height $Chrome.Height -Rows $Chrome.Rows -Play $Play -Info $Info -Glyphs $Glyphs -Player:$Chrome.Player -Width $Chrome.Width
         if ($Force.IsPresent -or ($sequence -ne $Play.LastDrawn)) {
             Show-BsnPlayerText -Text $sequence -Kind 'Chrome'
             $Play.LastDrawn = $sequence
@@ -47,9 +47,9 @@ function Show-BsnPlayerStatus {
     }
 
     if (-not $Force.IsPresent) { return }
-    if (-not $Chrome.Interactive) { return }
+    if (-not $Chrome.Player) { return }
 
-    $status = Format-BsnPlayerStatus -Play $Play -Info $Info -Glyphs $Glyphs -Width $Chrome.Width -ConsoleHeight $Chrome.Height -Interactive
+    $status = Format-BsnPlayerStatus -Play $Play -Info $Info -Glyphs $Glyphs -Width $Chrome.Width -ConsoleHeight $Chrome.Height -Player
 
     # The replayed output does not end with a line break: a status line
     # printed right after it starts on a line of its own.
