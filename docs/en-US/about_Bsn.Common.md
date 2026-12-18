@@ -38,5 +38,6 @@ happens at compile time and cannot resolve dynamic enums.
 ## See also
 
 - [Get-BsnOperatingSystem](Get-BsnOperatingSystem.md)
+- [about_Bsn.Core](about_Bsn.Core.md)
 - [about_Bsn.Host](about_Bsn.Host.md)
 - [about_Bsn.SystemManagement](about_Bsn.SystemManagement.md)

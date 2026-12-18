@@ -20,6 +20,7 @@ root always serves the latest release.
 | Module | Description | Cmdlet reference |
 |---|---|---|
 | [Bsn.Common](en-US/about_Bsn.Common.md) | Shared helpers for the family | [Get-BsnOperatingSystem](en-US/Get-BsnOperatingSystem.md) |
+| [Bsn.Core](en-US/about_Bsn.Core.md) | `Get-Help` in a chosen UI culture (language): `Get-BsnHelp` adds `-UICulture` to `Get-Help` | [Get-BsnHelp](en-US/Get-BsnHelp.md) |
 | [Bsn.Host](en-US/about_Bsn.Host.md) | Terminal session recording, including full-screen TUI apps (asciicast v2/v3, optional GIF/WebM/MP4 render) | [Start-InteractiveTranscript](en-US/Start-InteractiveTranscript.md), [Stop-InteractiveTranscript](en-US/Stop-InteractiveTranscript.md), [Show-InteractiveTranscript](en-US/Show-InteractiveTranscript.md) |
 | [Bsn.SystemManagement](en-US/about_Bsn.SystemManagement.md) | Basic system management that PowerShell ships without | [Suspend-Computer](en-US/Suspend-Computer.md) |
 
@@ -28,9 +29,11 @@ root always serves the latest release.
 ```powershell
 Install-Module -Name Bsn.SystemManagement -Scope CurrentUser
 Install-Module -Name Bsn.Host -Scope CurrentUser
+Install-Module -Name Bsn.Core -Scope CurrentUser
 ```
 
-`Bsn.Common` installs automatically as a dependency of the other modules.
+`Bsn.Common` installs automatically as a dependency of `Bsn.Host` and
+`Bsn.SystemManagement`. `Bsn.Core` has no dependency at all.
 
 ## Quick start
 
@@ -46,6 +49,10 @@ Start-InteractiveTranscript -Command 'nmtui' -Path .\demo.cast
 
 # Play a recording back in the console (or: asciinema play .\demo.cast)
 Show-InteractiveTranscript .\demo.cast -Speed 4 -IdleTimeLimit 2
+
+# Read help in another language, without changing the culture of the session
+# (for modules and scripts that ship their help in several cultures)
+Get-BsnHelp Get-ContosoReport -UICulture nl-NL
 ```
 
 ## Contribute

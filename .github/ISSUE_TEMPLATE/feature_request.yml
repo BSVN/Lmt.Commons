@@ -18,6 +18,7 @@ body:
       label: Related module
       options:
         - Bsn.Common
+        - Bsn.Core
         - Bsn.Host
         - Bsn.SystemManagement
         - New module

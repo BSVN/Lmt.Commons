@@ -1,0 +1,12 @@
+TOPIC
+    about_BsnHelpFixture
+
+SHORT DESCRIPTION
+    DE-DE FIXTURE THEMA. Testfixture fuer Get-BsnHelp.
+
+LONG DESCRIPTION
+    DE-DE FIXTURE THEMA, lange Beschreibung. Dieses Thema existiert einmal pro
+    UI-Kultur: das niederlaendische steht in nl-NL und traegt NL-NL-Markierungen.
+
+SEE ALSO
+    Get-BsnHelpFixtureItem

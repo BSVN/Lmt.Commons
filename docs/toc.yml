@@ -6,6 +6,12 @@
     href: en-US/about_Bsn.Common.md
   - name: Get-BsnOperatingSystem
     href: en-US/Get-BsnOperatingSystem.md
+- name: Bsn.Core
+  items:
+  - name: about_Bsn.Core
+    href: en-US/about_Bsn.Core.md
+  - name: Get-BsnHelp
+    href: en-US/Get-BsnHelp.md
 - name: Bsn.Host
   items:
   - name: about_Bsn.Host
