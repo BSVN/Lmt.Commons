@@ -48,11 +48,14 @@ jobs:
       - name: Restore the pinned docfx tool
         run: dotnet tool restore
 
-      # docfx.json sets warningsAsErrors: a broken link or a page missing
-      # from docs/toc.yml fails this step. Pull requests only rebuild the
-      # main set (the gate); pushes to main and releases build every
-      # version - main, the latest release at the site root, and one set
-      # per release tag.
+      # The build script runs docfx with --warningsAsErrors, so a broken
+      # link fails this step: docfx 2.82 does not honour the setting when
+      # it is read from docfx.json. A page missing from docs/toc.yml
+      # raises no DocFX message at all; the Pester tests of Bsn.Core check
+      # the navigation. Pull requests only rebuild the main set (the
+      # gate); pushes to main and releases build every version - main, the
+      # latest release at the site root, and one set per release tag, each
+      # with the help cultures (en-US, fa-IR) its ref has.
       - name: Build the documentation site
         shell: pwsh
         run: ./tools/Build-AllDocs.ps1 -SiteOutputDir site -MainOnly:($env:GITHUB_EVENT_NAME -eq 'pull_request')

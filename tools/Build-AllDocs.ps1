@@ -9,8 +9,10 @@
 #                    HelpUri targets of released modules resolve here)
 #   /main/         = development documentation
 #   /vX.Y.Z/       = one documentation set per release tag
-# versions.json at the site root feeds the built-in version selector of
-# the modern template (enabled by the docs/template layer).
+# Each version holds its help cultures side by side (en-US, fa-IR, ...) as
+# the ref has them. versions.json at the site root feeds the built-in
+# version selector of the modern template; public/locales.json inside a
+# version feeds its locale selector (enabled by the docs/template layer).
 
 [CmdletBinding()]
 param(
@@ -42,7 +44,7 @@ $buildScript = Join-Path -Path $PSScriptRoot -ChildPath 'Build-DocsSite.ps1'
 
 Write-Host 'Building docs for main -> site/main'
 & $buildScript -Ref 'origin/main' -OutputDir (Join-Path $siteRoot 'main') `
-    -RepoRoot $RepoRoot
+    -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath -VersionPath 'main'
 
 if ($MainOnly) {
     return
@@ -57,12 +59,12 @@ if (-not $stableTag) {
 # HelpUri targets keep serving the latest RELEASED documentation.
 Write-Host "Building docs for $stableTag (stable) -> site root"
 & $buildScript -Ref $stableTag -OutputDir $siteRoot `
-    -RepoRoot $RepoRoot
+    -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath
 
 foreach ($tag in ($tagList | Where-Object { $_ -ne $stableTag })) {
     Write-Host "Building docs for $tag -> site/$tag"
     & $buildScript -Ref $tag -OutputDir (Join-Path $siteRoot $tag) `
-        -RepoRoot $RepoRoot
+        -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath -VersionPath $tag
 }
 
 # Canonical version list consumed by the built-in version selector of the
