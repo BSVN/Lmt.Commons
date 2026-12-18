@@ -2,8 +2,7 @@ TOPIC
     about_Bsn.SystemManagement
 
 SHORT DESCRIPTION
-    Cross-platform system management cmdlets that fill the gaps left by the
-    built-in PowerShell modules.
+    Cross-platform system management cmdlets that fill the gaps left by the built-in PowerShell modules.
 
 LONG DESCRIPTION
     The Bsn.SystemManagement module provides cmdlets for basic system

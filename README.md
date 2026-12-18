@@ -16,7 +16,8 @@ our own module family. **New modules are created with
 [Plaster](https://github.com/PowerShellOrg/Plaster)**: the repository ships a
 Plaster template that scaffolds a complete, consistent `Bsn.<Name>` module in
 one command. Online help for every cmdlet lives at
-**https://bsvn.github.io/Lmt.Commons/**.
+**https://bsvn.github.io/Lmt.Commons/**, in English (`en-US`) and in
+Persian (`fa-IR`).
 
 | Module                                            | Description                                                            | PowerShell Gallery |
 | ------------------------------------------------- | ---------------------------------------------------------------------- | ------------------ |
@@ -44,6 +45,20 @@ Register-PSRepository -Name 'BsnGitHub' `
     -InstallationPolicy Trusted
 Install-Module -Name Bsn.SystemManagement -Repository BsnGitHub
 ```
+
+## Help in Persian
+
+The help ships in two cultures, English (`en-US`) and Persian (`fa-IR`).
+Every module carries its `about_` topics in both, and `Bsn.Core` shows the
+Persian ones without changing the culture of the session:
+
+```powershell
+Get-BsnHelp about_Bsn.Host -UICulture fa-IR
+```
+
+The Persian cmdlet documentation is on the help site under `/fa-IR/`
+(use the language selector in the page header); the command help itself
+stays English, because comment-based help has a single language.
 
 ## The first module: Bsn.SystemManagement
 
@@ -138,7 +153,7 @@ touching the gallery.
 templates/BsnModule/     Plaster template that scaffolds new Bsn.* modules
 tools/New-BsnModule.ps1  Plaster wrapper for scaffolding
 src/                     one folder per generated module (the build targets it automatically)
-docs/                    module documentation (built by DocFX into the online help site)
+docs/                    module documentation, en-US and fa-IR (built by DocFX into the online help site)
 build.ps1                multi-module analyze/test/package/publish pipeline
 ```
 

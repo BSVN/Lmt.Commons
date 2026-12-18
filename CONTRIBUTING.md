@@ -70,6 +70,15 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   let a wrapped line start with a help keyword such as `.EXTERNALHELP` or
   `.LINK`: the parser reads it as that directive and silently drops the
   rest of the help.
+- **The help ships in English and Persian (`fa-IR`)**, and the Persian
+  culture mirrors the English one file for file: add
+  `docs/fa-IR/<Cmdlet>.md` together with `docs/en-US/<Cmdlet>.md`, and
+  keep the `fa-IR/` about topic of a module in step with its `en-US/`
+  one. The tests of Bsn.Core fail on every difference. A few rules keep
+  the Persian artifacts working (the reasons are in [AGENTS.md](AGENTS.md)):
+  a Persian page starts with the header `_lang: fa-IR`; a Persian about
+  topic is UTF-8 with a BOM and keeps its short description on line 5; a
+  code block carries no sentence that mixes Persian with Latin text.
 - **Naming**: private helpers follow `<ApprovedVerb>-Bsn<Noun>`. Public
   cmdlet nouns must be collision-safe: prefix the noun with `Bsn` when
   the bare noun sits in a namespace Microsoft or other vendors plausibly

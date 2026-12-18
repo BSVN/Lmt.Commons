@@ -4,15 +4,31 @@
     directory.
 
 .DESCRIPTION
-    Extracts docs/en-US from the given git ref ('main' or a release tag),
-    builds it with the repository's pinned DocFX configuration
-    (docfx.json from the current checkout), and writes the result to
-    -OutputDir. Navigation entries whose pages do not exist at the ref are
-    pruned, and the custom template layer (docs/template) enables DocFX's
-    built-in version selector, which reads versions.json at the site root
-    and detects the current version by longest URL prefix. The build
-    inherits warningsAsErrors from docfx.json, so broken links or
-    navigation entries pointing at missing pages fail the build.
+    Extracts the help cultures (docs/en-US and every further culture
+    folder, currently docs/fa-IR) and docs/index.md as they exist at the
+    given git ref ('main' or a release tag), builds them with the
+    repository's pinned DocFX configuration (docfx.json from the current
+    checkout), and writes the result to -OutputDir. Navigation entries
+    whose pages do not exist at the ref are pruned, and the custom template
+    layer (docs/template) enables DocFX's built-in version selector, which
+    reads versions.json at the site root and detects the current version by
+    longest URL prefix.
+
+    The build runs with warnings as errors: docfx.json asks for that
+    (build.warningsAsErrors), but DocFX 2.82 only honours the setting when
+    it is given on the command line, so a broken link fails the build here.
+    It does not report a page that is missing from docs/toc.yml at all;
+    the Pester tests of Bsn.Core guard the navigation for that.
+
+    A version with more than one help culture gets public/locales.json,
+    the list the built-in locale selector of the modern template reads:
+    one entry per culture, pointing into this version. A page without a
+    counterpart in the other culture falls back to that culture's home
+    page (docs/<culture>/index.md).
+
+    Versions without docs/index.md (older than the site) get a home page
+    synthesized from the surviving navigation, so every link it emits is
+    valid.
 
     Orchestrated by tools/Build-AllDocs.ps1 (the Docs workflow); can also
     be run manually for a single version.
@@ -29,6 +45,15 @@
     Repository root providing docfx.json, docs/toc.yml, the custom
     template layer (docs/template) and the git history for -Ref.
 
+.PARAMETER SiteBasePath
+    Path prefix under which the site is served, for the URLs in
+    locales.json. Must match the versions URL in docs/template/public/
+    main.js.
+
+.PARAMETER VersionPath
+    Folder of this version under the site base path: 'main', a release
+    tag, or empty for the version served from the site root.
+
 .EXAMPLE
     ./tools/Build-DocsSite.ps1 -Ref v0.2.4 -OutputDir site
 #>
@@ -40,10 +65,29 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$OutputDir,
 
-    [string]$RepoRoot = (Get-Location).Path
+    [string]$RepoRoot = (Get-Location).Path,
+
+    [string]$SiteBasePath = '/Lmt.Commons',
+
+    [string]$VersionPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Get-BsnDocsCulture {
+    # The help cultures a git ref ships, from the list of its files under
+    # docs/: the folders directly below docs/ that hold Markdown pages,
+    # sorted. docs/template is the site's template layer, not a culture.
+    param([string[]]$DocsFiles)
+
+    $pagePattern = [regex]'^docs/([^/]+)/[^/]+\.md$'
+    return @(
+        $DocsFiles |
+            ForEach-Object -Process { if ($_ -match $pagePattern) { $Matches[1] } } |
+            Where-Object { $_ -ne 'template' } |
+            Sort-Object -Unique
+    )
+}
 
 function ConvertFrom-BsnDocsTocYaml {
     # Parses the fixed-shape navigation template (docs/toc.yml): top-level
@@ -55,7 +99,8 @@ function ConvertFrom-BsnDocsTocYaml {
     $current = $null
     $inItems = $false
     $child = $null
-    foreach ($line in (Get-Content -Path $Path)) {
+    # UTF-8 on purpose: the navigation names a culture in its own language.
+    foreach ($line in (Get-Content -Path $Path -Encoding UTF8)) {
         if ($line -match '^- name:\s*(.+)$') {
             if ($null -ne $current) {
                 $entries += $current
@@ -185,11 +230,30 @@ $stagingRoot = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ('bs
 New-Item -ItemType Directory -Path $stagingRoot -Force | Out-Null
 
 try {
-    # Extract docs/en-US as it exists at the ref (works for tags older than
-    # the site tooling: docfx.json and the navigation template always come
-    # from the current checkout, only the Markdown content is versioned).
+    # Extract the help cultures as they exist at the ref (works for tags
+    # older than the site tooling: docfx.json and the navigation template
+    # always come from the current checkout, only the content is versioned).
+    # A culture a ref never had is simply absent there, and its navigation
+    # entries are pruned below.
+    $docsFiles = @(git -C $RepoRoot ls-tree -r --name-only $Ref -- docs)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cannot list docs/ at ref '$Ref' (exit $LASTEXITCODE)."
+    }
+
+    $cultures = @(Get-BsnDocsCulture -DocsFiles $docsFiles)
+    if ($cultures -notcontains 'en-US') {
+        throw "Ref '$Ref' has no docs/en-US content."
+    }
+
+    $archivePathspecs = @($cultures | ForEach-Object -Process { 'docs/' + $_ })
+    # The hand-written home page, when the ref has one. Older refs do not
+    # and get a synthesized one below.
+    if ($docsFiles -contains 'docs/index.md') {
+        $archivePathspecs += 'docs/index.md'
+    }
+
     $archivePath = Join-Path -Path $stagingRoot -ChildPath 'docs.tar'
-    & git -C $RepoRoot archive --format=tar --output=$archivePath $Ref -- docs/en-US
+    & git -C $RepoRoot archive --format=tar --output=$archivePath $Ref @archivePathspecs
     if ($LASTEXITCODE -ne 0) {
         throw "git archive failed for ref '$Ref' (exit $LASTEXITCODE)."
     }
@@ -246,7 +310,7 @@ try {
     $configPath = Join-Path -Path $stagingRoot -ChildPath 'docfx.json'
     Push-Location -Path $RepoRoot
     try {
-        & dotnet docfx $configPath
+        & dotnet docfx $configPath --warningsAsErrors
         if ($LASTEXITCODE -ne 0) {
             throw "docfx build failed for '$Ref' (exit $LASTEXITCODE)."
         }
@@ -260,6 +324,33 @@ try {
     # out. Nothing on a docs site consumes them; drop them.
     Get-ChildItem -Path $absoluteOutput -Recurse -File -Filter '*.map' |
         Remove-Item -Force
+
+    # The locale selector of the modern template reads this list next to
+    # main.js and maps the current page into the chosen culture, inside
+    # this version. Each culture is named in its own language, as .NET
+    # knows the name of its language ("English", "Farsi" in Persian
+    # letters); a version with a single culture gets no list, and so no
+    # selector, rather than one that leads to pages that do not exist.
+    if ($cultures.Count -gt 1) {
+        $siteUrlPrefix = $SiteBasePath.TrimEnd('/') + '/'
+        if ($VersionPath) {
+            $siteUrlPrefix = $siteUrlPrefix + $VersionPath.Trim('/') + '/'
+        }
+
+        $localeEntries = @(
+            foreach ($culture in $cultures) {
+                $language = ($culture -split '-')[0]
+                $label = [System.Globalization.CultureInfo]::GetCultureInfo($language).NativeName
+                [pscustomobject]@{
+                    label = if ($label) { $label } else { $culture }
+                    url  = ($siteUrlPrefix + $culture + '/')
+                }
+            }
+        )
+        [System.IO.File]::WriteAllText(
+            (Join-Path -Path $absoluteOutput -ChildPath (Join-Path 'public' 'locales.json')),
+            (ConvertTo-Json -InputObject $localeEntries -Compress))
+    }
 }
 finally {
     Remove-Item -LiteralPath $stagingRoot -Recurse -Force -ErrorAction 'SilentlyContinue'

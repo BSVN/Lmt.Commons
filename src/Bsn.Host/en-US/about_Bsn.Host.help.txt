@@ -2,8 +2,7 @@ TOPIC
     about_Bsn.Host
 
 SHORT DESCRIPTION
-    Host-level terminal session recording for PowerShell, capturing
-    full-screen TUI applications into replayable asciicast v2 files.
+    Host-level terminal session recording for PowerShell, capturing full-screen TUI applications into replayable asciicast v2 files.
 
 LONG DESCRIPTION
     The Bsn.Host module is the BSN counterpart of Microsoft.PowerShell.Host:

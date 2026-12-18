@@ -26,6 +26,27 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Four defects of the docs tooling and of two about topics, found while
+  adding the Persian culture
+  ([#48](https://github.com/BSVN/Lmt.Commons/issues/48)):
+  - The Docs check of a pull request did not build the pages of the pull
+    request: the main set was built from `origin/main`, so the gate only
+    ever checked the tooling against the base branch. It now builds the
+    checked-out tree, which is the merge commit of the pull request.
+  - The hand-written home page `docs/index.md` never reached the deployed
+    site: the build extracted only `docs/en-US` from a ref, so every
+    version, `main` included, showed the synthesized home page. A version
+    now takes the `docs/index.md` of its ref as its home page; refs older
+    than the site still get the synthesized one.
+  - A broken link did not fail the Docs workflow: docfx 2.82 ignores
+    `build.warningsAsErrors` when it is read from docfx.json. The build
+    script now passes `--warningsAsErrors` on the command line. A page
+    missing from `docs/toc.yml` raises no DocFX message at all, even with
+    that flag; the tests of Bsn.Core check the navigation for that.
+  - The synopsis of `about_Bsn.Host` and `about_Bsn.SystemManagement` was
+    cut mid-sentence. The synopsis of an about topic is line 5 of its
+    file and line 5 alone, and both topics wrapped the short description
+    onto a second line.
 - The versioned docs deployment no longer times out: DocFX source maps
   (~138 MB of the ~211 MB site) are now stripped from the build output
   (the site drops to ~73 MB), and the GitHub Pages deploy step's polling
@@ -102,6 +123,28 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Persian help (`fa-IR`) alongside the English help.** The help of the
+  `Bsn.*` modules ships in two cultures, and `fa-IR` mirrors `en-US` file
+  for file. Every module carries its `about_` topic in Persian:
+  `Get-BsnHelp about_Bsn.Host -UICulture fa-IR` shows it, and so does
+  `Get-Help` in a session with a Persian UI culture, on Windows
+  PowerShell 5.1, on PowerShell 7 and on Linux. The online help site
+  holds the Persian page of every English page under `/fa-IR/`, rendered
+  right-to-left by DocFX from a `_lang: fa-IR` page header, with the page
+  chrome in Persian, a Persian home page and a `fa-IR` section in the
+  navigation. The locale selector of the DocFX modern template sits in
+  the page header next to the version selector, opens the same page in
+  the other culture and falls back to that culture's home page; the site
+  tooling builds every help culture a version's ref has. Command help
+  stays English in every culture: comment-based help takes precedence
+  over the XML help file of a culture in every lookup (measured on both
+  editions), so the Persian cmdlet documentation lives on the site.
+  `docs/en-US/index.md` is a redirect stub that gives the English culture
+  a root of its own, which the selector needs. A new test file of
+  Bsn.Core guards the mirror, the encoding and layout of the Persian
+  topics, their lookup through `Get-BsnHelp`, the page header and the
+  navigation of the site.
+  [#48](https://github.com/BSVN/Lmt.Commons/issues/48)
 - **New module `Bsn.Core` with `Get-BsnHelp`**: Get-Help in a chosen UI
   culture. `Get-BsnHelp` wraps the native `Get-Help` and adds
   `-UICulture` (alias `-Language`), so help that a module or script
