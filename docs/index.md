@@ -55,6 +55,13 @@ Show-InteractiveTranscript .\demo.cast -Speed 4 -IdleTimeLimit 2
 Get-BsnHelp Get-ContosoReport -UICulture nl-NL
 ```
 
+## Languages
+
+The online help is available in English (these pages) and in Persian
+([فارسی](fa-IR/index.md), `fa-IR`). The about topics of every module also
+ship inside the modules in both cultures, so they can be read in the console
+without this site: `Get-BsnHelp about_Bsn.Host -UICulture fa-IR`.
+
 ## Contribute
 
 - Source and issue tracker: [BSVN/Lmt.Commons](https://github.com/BSVN/Lmt.Commons)

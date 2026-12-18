@@ -1,0 +1,42 @@
+﻿موضوع
+    about_Bsn.SystemManagement
+
+توضیح کوتاه
+    دستورهایی (cmdlet) برای مدیریت سیستم که مستقل از پلتفرم کار می‌کنند و جای خالیِ ماژول‌های داخلی PowerShell را پر می‌کنند.
+
+توضیح مفصل
+    ماژول Bsn.SystemManagement cmdletهایی برای کارهای پایه‌ای مدیریت سیستم
+    ارائه می‌کند که PowerShell خودش آن‌ها را ندارد. این ماژول بخشی از
+    خانوادهٔ ماژول‌های BSN است که در مخزن Lmt.Commons نگه‌داری می‌شود
+    (https://github.com/BSVN/Lmt.Commons).
+
+    نخستین cmdlet آن، Suspend-Computer، رایانه را در Windows، Linux و macOS
+    به یک حالت کم‌مصرف (خواب یا خواب زمستانی) می‌برد. این درخواست به تیم
+    PowerShell پیشنهاد شده بود
+    (https://github.com/PowerShell/PowerShell/issues/28164) و طبق توصیهٔ
+    گروه کاری Cmdletهای PowerShell، به‌جای یک cmdlet داخلی، به‌صورت یک
+    ماژول جامعه عرضه شد.
+
+  پشتیبانی از پلتفرم‌ها
+
+    در Windows:  API مستندشدهٔ SetSuspendState در powrprof.dll فرا خوانده می‌شود.
+    در Linux:    systemctl suspend/hibernate (جایگزین: loginctl).
+    در macOS:    pmset sleepnow (خواب زمستانی پشتیبانی نمی‌شود).
+
+  رایانه‌های راه دور
+
+    دستور Suspend-Computer نام رایانه‌های راه دور را می‌پذیرد و از طریق
+    PowerShell remoting (با WinRM یا SSH) به آن‌ها متصل می‌شود. در رایانهٔ
+    مقصد باید remoting فعال باشد؛ خودِ ماژول نیازی نیست روی رایانهٔ راه دور
+    نصب شود.
+
+کلیدواژه‌ها
+
+    تعلیق (suspend)، خواب (sleep)، خواب زمستانی (hibernate)، انرژی (power)،
+    مدیریت سیستم (system management)
+
+همچنین ببینید
+
+    Suspend-Computer
+    Stop-Computer
+    Restart-Computer

@@ -25,6 +25,11 @@ PowerShell modules themselves is **English only** (`Update-Help` offers
 than one culture, for example modules written in your organization. In the
 examples below, *Contoso* stands for any such module.
 
+The `Bsn.*` modules themselves ship their about topics in a second culture,
+Persian (`fa-IR`): `Get-BsnHelp about_Bsn.Core -UICulture fa-IR`. Their
+command help is comment-based and therefore stays English in every culture;
+its Persian rendering is on the [Persian pages of this site](../fa-IR/index.md).
+
 ## What -UICulture affects
 
 - `about_` topics that exist in culture folders.

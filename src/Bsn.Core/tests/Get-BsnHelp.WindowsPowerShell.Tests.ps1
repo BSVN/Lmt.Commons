@@ -41,6 +41,11 @@ try {
     # Get-Help takes ONE parameter name per call in this edition.
     $parameterHelp = Get-BsnHelp -Name 'Get-BsnHelpFixtureItem' -UICulture $dutch -Parameter 'Name', 'Value' | Out-String
 
+    $sourceDirectory = Split-Path -Parent -Path (Split-Path -Parent -Path $ManifestPath)
+    $env:PSModulePath = $sourceDirectory + [System.IO.Path]::PathSeparator + $env:PSModulePath
+    $persianTopicPath = Join-Path -Path (Split-Path -Parent -Path $ManifestPath) -ChildPath 'fa-IR/about_Bsn.Core.help.txt'
+    $persianHelp = Get-BsnHelp -Name 'about_Bsn.Core' -UICulture 'fa-IR'
+
     $result = [ordered]@{
         Edition = $PSVersionTable.PSEdition
         Version = $PSVersionTable.PSVersion.ToString()
@@ -59,6 +64,12 @@ try {
 
         PassThrough = (Get-BsnHelp -Name 'Get-BsnHelpFixturePlain').Synopsis
         CultureAfter = [System.Threading.Thread]::CurrentThread.CurrentUICulture.Name
+
+        # The Persian about topic this module ships in fa-IR (issue #48).
+        # Get-Help finds it through the module path, imported or not.
+        PersianTopic = $persianHelp.Synopsis
+        PersianShortDescription = ([System.IO.File]::ReadAllLines($persianTopicPath))[4].Trim()
+        PersianIsPersian = [regex]::IsMatch(($persianHelp | Out-String), '[\u0600-\u06FF]')
     }
 }
 catch {
@@ -98,5 +109,10 @@ if ($result.Contains('Error')) { exit 1 }
         $outcome.ParameterValue | Should -BeTrue
         $outcome.PassThrough | Should -Be 'FIXTURE-COMMENT SYNOPSIS of Get-BsnHelpFixturePlain.'
         $outcome.CultureAfter | Should -Be 'en-US'
+
+        # The synopsis of an about topic is its short description (line 5),
+        # decoded from the UTF-8 file with its BOM.
+        $outcome.PersianTopic | Should -Be $outcome.PersianShortDescription
+        $outcome.PersianIsPersian | Should -BeTrue
     }
 }

@@ -401,8 +401,42 @@ before:
   and `docs/en-US/<Cmdlet>.md`. Update all three together. The
   `docs/en-US/*.md` pages also power the online help site
   (https://bsvn.github.io/Lmt.Commons/, built with DocFX): register every
-  new page in `docs/toc.yml`, keep the Markdown ASCII-only, and note that
-  the Docs workflow build fails on broken links or TOC errors.
+  new page in `docs/toc.yml`, keep the English Markdown ASCII-only, and
+  read the DocFX notes under "Docs" below for what its build does and does
+  not fail on.
+- The help ships in two cultures, `en-US` and `fa-IR` (Persian, issue #48),
+  and `fa-IR` mirrors `en-US` file for file: every page of `docs/en-US/`
+  has a page of the same name in `docs/fa-IR/`, and every module ships in
+  `fa-IR/` each about topic its `en-US/` folder holds. Add the Persian file
+  in the same change as the English one;
+  `src/Bsn.Core/tests/HelpCultures.Tests.ps1` fails on every difference.
+  What a culture can and cannot carry was measured:
+  - About topics resolve per culture: `Get-Help about_<Module>` under a
+    Persian UI culture and `Get-BsnHelp about_<Module> -UICulture fa-IR`
+    show the Persian topic, on both editions and on Linux. Command help
+    does not: comment-based help wins over a culture's XML help file in
+    every lookup (both editions), so the Persian cmdlet documentation
+    lives on the site only.
+  - The synopsis of an about topic is line 5 of the file, and line 5
+    alone: a short description wrapped onto line 6 is cut mid-sentence.
+    Every view prints the rest of the file as it is, headings included, so
+    the Persian topics name their sections in Persian.
+  - A Persian about topic is UTF-8 **with BOM**: Get-Help strips either,
+    and Windows PowerShell 5.1 reads a BOM-less text file as ANSI.
+  - A Persian page starts with the header `_lang: fa-IR`. DocFX renders
+    it right-to-left from that, stylesheet included, and ignores the key
+    in `fileMetadata`. `docs/en-US/index.md` is a redirect stub that gives
+    the English culture a root of its own; the locale selector maps a
+    culture root to the other culture's root.
+  - Code blocks stay left-to-right. A Persian sentence with a Latin word
+    or a digit in it is laid out run by run there and reads backwards, so
+    a code block carries either code alone or a comment that is Persian
+    script only; explanations belong in the text around it.
+  - The page chrome of the Persian pages comes from the `start` hook in
+    `docs/template/public/main.js` (DocFX resolves its UI text once per
+    site), and the locale list from `public/locales.json`, which
+    `tools/Build-DocsSite.ps1` writes for every version holding more than
+    one culture.
 - In a comment-based help block, a wrapped line must never start with a
   help keyword. The parser takes any line that begins with `.EXTERNALHELP`
   (or `.LINK`, `.PARAMETER`, ...) as that directive. One sentence in the
@@ -420,17 +454,25 @@ before:
   all suspend-path tests are mocked.
 - Docs (`.github/workflows/Docs.yml`): builds the online help site from
   `docs/` with DocFX and deploys it to GitHub Pages on pushes to main;
-  PRs touching `docs/`, `docfx.json` or the workflow run the same build
-  (warnings as errors). DocFX is pinned in `.config/dotnet-tools.json`
-  (restore with `dotnet tool restore`, run with `dotnet docfx docfx.json`).
-  Every Markdown page must be reachable from `docs/toc.yml`. The site is
-  versioned: the root serves the latest release tag (the `/en-US/`
-  HelpUri targets - keep that path stable), `/main/` the development
-  docs, and `/vX.Y.Z/` one set per release, added automatically when a
-  release is published. Builds run through `tools/Build-AllDocs.ps1`
-  (orchestration) and `tools/Build-DocsSite.ps1` (single version); the
-  navigation template is pruned to the pages that exist at each ref, so
-  old tags build cleanly without their own tooling.
+  PRs touching `docs/`, `docfx.json` or the workflow run the same build.
+  DocFX is pinned in `.config/dotnet-tools.json` (restore with
+  `dotnet tool restore`, run with `dotnet docfx docfx.json`). The gate is
+  narrower than its settings suggest (measured with docfx 2.82.0): the
+  build script passes `--warningsAsErrors` on the command line because
+  DocFX ignores `build.warningsAsErrors` read from docfx.json, and that
+  fails a broken link; a page missing from `docs/toc.yml` raises nothing
+  at all, so `src/Bsn.Core/tests/HelpCultures.Tests.ps1` checks that every
+  content page is registered. The site is versioned: the root serves the
+  latest release tag (the `/en-US/` HelpUri targets - keep that path
+  stable), `/main/` the development docs, and `/vX.Y.Z/` one set per
+  release, added automatically when a release is published. Each version
+  holds its cultures side by side (`/en-US/`, `/fa-IR/`) as its ref has
+  them. Builds run through `tools/Build-AllDocs.ps1` (orchestration) and
+  `tools/Build-DocsSite.ps1` (single version); the navigation template is
+  pruned to the pages that exist at each ref, a version takes the
+  `docs/index.md` of its ref as its home page, and refs older than the
+  site get one synthesized from the navigation, so old tags build cleanly
+  without their own tooling.
 - CodeQL (`.github/workflows/CodeQL.yml`) analyzes the C# interop code
   (manual build mode: the repo has no .sln, so the workflow builds each
   csproj explicitly) on pushes/PRs to main plus a weekly schedule.

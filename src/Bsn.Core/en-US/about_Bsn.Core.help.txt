@@ -43,6 +43,12 @@ LONG DESCRIPTION
     as comments in its script file, as it is in the Bsn.* modules, shows
     the same text in every culture.
 
+    The Bsn.* modules themselves ship their about topics in a second
+    culture, Persian (fa-IR): Get-BsnHelp about_Bsn.Core -UICulture fa-IR.
+    Their command help is comment-based and therefore stays English in
+    every culture; its Persian rendering is on the online help site
+    (https://bsvn.github.io/Lmt.Commons/fa-IR/).
+
     How it works:
 
     The help engine records the help file it resolved for a command on
