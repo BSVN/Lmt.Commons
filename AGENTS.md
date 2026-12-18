@@ -425,6 +425,16 @@ before:
   .NET Framework has no `ConsoleModifiers.None` and no `ConsoleKey.None`
   (.NET Core added them): use the zero flag there, and run the tests on
   Windows PowerShell 5.1 as well as PowerShell 7.
+- A rename has to cover text, not only identifiers. Tests start child
+  processes with command lines and write their runner scripts from
+  here-strings, where a parameter name is a string: renaming the player
+  switch to `-Player` replaced the runner's comparison (`$Mode -eq
+  'Player'`) but not the text that passes the mode (`-Mode Interactive`),
+  and the runner's `else` mapped every mode it did not know to
+  `-Progress`, so the tmux test turned into a different test that only
+  the Unix runners execute. After a rename search the old name as a bare
+  word in every file type, and let a runner throw on what it does not
+  know.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace

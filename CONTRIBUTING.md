@@ -68,6 +68,11 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   nothing failing. Use inline data, or a `BeforeAll` table walked by one
   test (see [AGENTS.md](AGENTS.md)). When tests are added, check that the
   test count rises by the number added.
+- **A rename covers text, not only identifiers.** Tests pass parameters
+  to child processes and to runner scripts as strings, so after renaming
+  a parameter search its old name in every file type, not only in code
+  identifiers, and let a test runner reject an argument it does not know
+  instead of falling back to a default (see [AGENTS.md](AGENTS.md)).
 - **Every public cmdlet ships three doc artifacts**, updated together:
   comment-based help in the function, `en-US/about_*.help.txt`, and
   `docs/en-US/<Cmdlet>.md`. The Markdown pages feed the online help site

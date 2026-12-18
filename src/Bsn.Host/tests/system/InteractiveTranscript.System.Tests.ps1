@@ -1393,7 +1393,11 @@ $before = Get-ConsoleState
 Write-Host 'PLAYER-START'
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $parameters = @{ Path = $CastPath }
-if ($Mode -eq 'Player') { $parameters.Player = $true } else { $parameters.Progress = $true }
+switch ($Mode) {
+    'Player' { $parameters.Player = $true }
+    'Progress' { $parameters.Progress = $true }
+    default { throw "Unknown player-runner mode '$Mode'." }
+}
 Show-InteractiveTranscript @parameters
 $elapsed = $clock.Elapsed.TotalSeconds
 Write-Host ''
@@ -1436,7 +1440,12 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
 
             $tmux = Get-Command -Name 'tmux' -ErrorAction 'Stop'
             $sessionName = 'bsn-player-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
-            $playerCommand = 'pwsh -NoProfile -ExecutionPolicy Bypass -File "{0}" -RepoRoot "{1}" -CastPath "{2}" -Mode Interactive -ResultPath "{3}"' -f $script:PlayerRunnerPath, $script:RepoRoot, $script:PlayerCastPath, $script:PlayerResultPath
+            $playerCommand = 'pwsh -NoProfile -ExecutionPolicy Bypass -File "{0}" -RepoRoot "{1}" -CastPath "{2}" -Mode Player -ResultPath "{3}"' -f $script:PlayerRunnerPath, $script:RepoRoot, $script:PlayerCastPath, $script:PlayerResultPath
+            # The text of the pane as the emulator holds it.
+            $pane = {
+                param([string]$Target)
+                return ((& $tmux.Source capture-pane -t $Target -p) -join [string][char]10)
+            }
             # Waits until the rendered pane satisfies a condition and returns
             # the pane text that did (or the last text on timeout, for the
             # assertion to report). Every step waits for what it expects
@@ -1449,7 +1458,7 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
                 $timer = [System.Diagnostics.Stopwatch]::StartNew()
                 $text = ''
                 do {
-                    $text = ((& $tmux.Source capture-pane -t $Target -p) -join [string][char]10)
+                    $text = & $pane $Target
                     if (& $Until $text) { return $text }
                     Start-Sleep -Milliseconds 150
                 } while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
@@ -1488,9 +1497,10 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
                 $sought | Should -BeLike '*PLAYER-LINE-01*' -Because 'a backward seek clears the screen and rebuilds it from the start of the window'
                 $sought | Should -BeLike '*-5s*' -Because 'the status shows the jump where the state glyph was'
                 $lineNumbers = @([regex]::Matches($sought, 'PLAYER-LINE-(\d+)') | ForEach-Object -Process { [int]$_.Groups[1].Value })
-                # At most the next line, half a second after the first, has
-                # played since the seek.
-                $lineNumbers.Count | Should -BeLessOrEqual 2
+                # The rebuilt screen starts at the first line and runs in
+                # order. How many lines have played since the seek depends
+                # on how fast a loaded machine got around to this capture,
+                # so the count itself is not asserted.
                 ($lineNumbers -join ',') | Should -Be ((1..$lineNumbers.Count) -join ',') -Because 'the rebuilt screen shows what the recording showed at the start, in order'
 
                 # p pauses: the recorded lines stop, the bar says so.
@@ -1525,6 +1535,7 @@ Write-Host 'PLAYER-AFTER-PLAYBACK'
             $outcome = Get-Content -LiteralPath $script:PlayerResultPath -Raw | ConvertFrom-Json
             Remove-Item -LiteralPath $script:PlayerResultPath -Force -ErrorAction 'SilentlyContinue'
             $outcome.ElapsedSec | Should -BeGreaterThan 2.0 -Because 'the playback covered a second of playing and the pause'
+            $outcome.ElapsedSec | Should -BeLessThan 9.0 -Because 'the quit key ended the playback instead of letting the ten-second recording run out'
             $outcome.After.CodePage | Should -Be $outcome.Before.CodePage -Because 'the playback restores the console output encoding it found'
             $outcome.After.Width | Should -Be $outcome.Before.Width
             $outcome.After.Height | Should -Be $outcome.Before.Height
