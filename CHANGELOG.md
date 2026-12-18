@@ -176,6 +176,49 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   CI by tests that run Windows PowerShell 5.1 in a child process, in a
   normal and in a restricted session.
   [#33](https://github.com/BSVN/Lmt.Commons/issues/33)
+- **`Show-InteractiveTranscript` gains an optional playback player**, every
+  feature an explicit opt-in while the default stays the raw, byte-for-byte
+  replay with the recorded timing (no key read, no status drawn - CI,
+  redirected standard I/O and piping keep working unchanged):
+  - `-Interactive`: pause/resume (Space or `p`; the clock freezes and
+    resume continues from the same timestamp), seeking (`Left`/`Right`
+    5 s, `Down`/`PageDown` and `Up`/`PageUp` 30 s, `Home`/`End` for the
+    start and end of the window; seeking forward writes the skipped
+    output at once, seeking backward clears the screen and replays the
+    window from its start up to the target, because a cast is a terminal
+    byte stream and not a set of screens), on-the-fly speed keys
+    (`+`/`-` on a fixed ladder, on top of the `-Speed` preset), replay
+    (`r`), quit (`q`, `Esc`, `Ctrl+C`) and a status bar with key hints.
+    The bar occupies the last console rows in a VT scroll region of its
+    own (the Write-Progress technique), so the replayed output can never
+    overwrite it and it can never overwrite the output; it is repainted
+    about once a second and on every key, never per output event, and it
+    is width-aware (hints below 60 columns are dropped, nothing is pinned
+    below 40).
+  - `-Progress`: the status line (clock, bar, percentage, speed) without
+    reading any key.
+  - `-Start`/`-End` (`TimeSpan`): plays only that part of the recording,
+    with the original timing inside the window; works without
+    interactive mode.
+  - `-Loop` (repeat until quit) and `-LoopCount <n>` (repeat `n` times).
+  - Degradation instead of hangs: `-Interactive` with redirected standard
+    input fails up front with a clear error; where no status bar can be
+    pinned (redirected output, a console without VT processing, a narrow
+    console) `-Interactive` keeps its keys and reports state changes as
+    plain lines, and `-Progress` prints one summary line after the
+    playback; keys that stop arriving mid-playback turn the player into
+    the hands-free player.
+  - The console is handed back exactly as it was found after every
+    outcome (quit, end, Ctrl+C): the output encoding (as before), plus -
+    on Windows, where a fresh PowerShell 7 console starts without it -
+    the VT processing the status bar needs and the cursor visibility.
+  - Pure logic (window slicing, seek clamping, event index, status text,
+    VT sequences) lives in Pester-tested helpers next to
+    `Get-BsnCastTimeline`; the playback loop is unit-tested through its
+    console seams with a scripted key sequence and a fake clock, and
+    end-to-end on a real terminal (tmux on the Linux/macOS CI runners)
+    and a real Windows console host (hidden-console system test).
+  [#19](https://github.com/BSVN/Lmt.Commons/issues/19)
 - **Capture-time audit metadata in the cast header (the `bsn` block)**:
   `Start-InteractiveTranscript` stamps the session context into the
   recording at capture time - a GUID `session_id` minted when the

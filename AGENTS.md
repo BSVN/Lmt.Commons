@@ -382,6 +382,32 @@ before:
   - The Linux build measured here (WSL, pwsh 7.6) ships no about topics,
     and runs with the invariant culture (`LANG=C.UTF-8`). A test names
     no built-in about topic and sets a session culture itself.
+- The playback player of `Show-InteractiveTranscript` (issue #19) keeps its
+  contract in code structure. Without `-Interactive`/`-Progress` the cmdlet
+  runs `Invoke-BsnRawCastPlayback`, which writes nothing but the cast's own
+  output events: keep that loop byte-for-byte raw (it is what CI and piped
+  consumers rely on). The player engine (`Invoke-BsnPlayerPlayback`)
+  touches the console only through seam functions (`Show-BsnPlayerText`,
+  `Read-BsnPlayerKey`, `Wait-BsnPlaybackSlice`, `Test-BsnPlayerConsole`,
+  `Enter/Exit-BsnPlayerChrome`); the Pester tests drive it with a scripted
+  key sequence and a fake clock by mocking exactly those, and the system
+  tests run it on a real terminal (tmux) and a real hidden conhost. Pure
+  logic (window slicing, seek clamping, event index, status text, VT
+  sequences) lives in pure helpers pinned by exact-string tests. The status
+  bar is a DECSTBM scroll region plus DECSC/DECRC cursor save/restore (the
+  Write-Progress technique) and nothing in the player may query the
+  terminal: a cursor-position report is answered on standard input, where
+  the key polling reads. A fresh pwsh 7 console starts WITHOUT VT
+  processing (PSReadLine turns it on for its prompt), so the player enables
+  it through `ConsoleOutputInterop` and restores the console mode it found.
+  `-Loop` is a switch and `-LoopCount` carries the pass count: a
+  PowerShell parameter cannot be both a switch and take a value.
+- Test private functions under `Set-StrictMode -Version Latest` inside
+  `& $module { ... }`: a script block invoked in the module scope does NOT
+  inherit the strict mode of the module loader, so without it the tests
+  pass while the same function fails in production (it let an undefined
+  variable through the first player unit tests; the real-terminal run
+  caught it). The player tests show the pattern.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace

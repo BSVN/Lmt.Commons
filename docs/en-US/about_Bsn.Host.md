@@ -42,12 +42,24 @@ gallery module can deliver.
 
 [Show-InteractiveTranscript](Show-InteractiveTranscript.md) plays
 recordings back in the console with original or adjusted timing
-(`-Speed`, `-IdleTimeLimit`). Recordings also play anywhere the open
-asciicast v2 ecosystem works, for example `asciinema play <file>.cast`.
-On Windows the console output encoding is temporarily switched to UTF-8
-during playback and restored afterwards, so characters outside CP437
-(heavy box-drawing borders) do not degrade to `?` on OEM-codepage
-consoles or in Windows PowerShell 5.1 hosts.
+(`-Speed`, `-IdleTimeLimit`), and optionally a time window (`-Start`,
+`-End`) and repeats (`-Loop`, `-LoopCount <n>`). Recordings also play
+anywhere the open asciicast v2 ecosystem works, for example
+`asciinema play <file>.cast`. On Windows the console output encoding is
+temporarily switched to UTF-8 during playback and restored afterwards,
+so characters outside CP437 (heavy box-drawing borders) do not degrade
+to `?` on OEM-codepage consoles or in Windows PowerShell 5.1 hosts.
+
+By default the playback is the raw replay - byte for byte the recorded
+output, no key read, no status drawn - so CI, redirected standard I/O
+and piping keep working unchanged. Every player feature is an explicit
+opt-in: `-Interactive` runs the interactive player (pause/resume,
+seeking, speed keys, replay, quit, a status bar in the last console
+rows), `-Progress` shows the status line without reading keys.
+`-Interactive` needs a console to read keys from and fails up front
+with redirected standard input; where no status bar can be pinned it
+reports state changes as plain lines and `-Progress` prints one summary
+line after the playback.
 
 ## Text transcripts
 

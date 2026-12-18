@@ -22,3 +22,17 @@ ignore:
   # and CI instead; the pure wire-format builders around them ARE measured.
   - "src/Bsn.Host/Private/Send-BsnAuditSyslog.ps1"
   - "src/Bsn.Host/Private/Send-BsnSplunkHec.ps1"
+  # Console seams of the playback player (issue #19): thin wrappers around
+  # the console (text writes, key polling, sleep slices, console probes, the
+  # Windows console output mode) that only run with a real console or
+  # terminal. The playback loop and its status painter run in-process under
+  # Pester against mocked seams (so they ARE measured); the seams themselves
+  # are verified end to end on a real terminal (tmux system test) and a real
+  # Windows console host (hidden-console system test), which Pester's
+  # coverage cannot observe. Gated by PSScriptAnalyzer and CI instead.
+  - "src/Bsn.Host/Private/Show-BsnPlayerText.ps1"
+  - "src/Bsn.Host/Private/Read-BsnPlayerKey.ps1"
+  - "src/Bsn.Host/Private/Wait-BsnPlaybackSlice.ps1"
+  - "src/Bsn.Host/Private/Test-BsnPlayerConsole.ps1"
+  - "src/Bsn.Host/Private/Enter-BsnPlayerChrome.ps1"
+  - "src/Bsn.Host/Private/Exit-BsnPlayerChrome.ps1"

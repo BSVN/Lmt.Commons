@@ -98,6 +98,13 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   NuGet rules in [AGENTS.md](AGENTS.md) before adding or bumping one, and
   list bundled assemblies in the module's `THIRD-PARTY-NOTICES.txt`.
 - Shared helpers belong in `src/Bsn.Common`, not duplicated in consumers.
+- **The default playback stays raw**: `Show-InteractiveTranscript`
+  without `-Interactive`/`-Progress` is a byte-for-byte replay of the
+  recorded output with nothing else written to the console (issue #19);
+  player features are opt-in and pure player logic goes into the
+  Pester-tested helpers. See [AGENTS.md](AGENTS.md) for the player's
+  structure and test seams, and test private functions under strict mode
+  as described there.
 
 ## Submitting changes
 

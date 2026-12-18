@@ -166,6 +166,39 @@ author — if both wrappers agree, our ConPTY handling is correct.
 [github.com/rhubarb-geek-nz/console-logger](https://github.com/rhubarb-geek-nz/console-logger)).
 CI builds it from source; skips gracefully if unavailable.
 
+### 7. Playback player on a real console (issue #19)
+
+**What it validates**: the optional player of `Show-InteractiveTranscript`
+(`-Interactive`, `-Progress`) against real consoles, not the mocked seams
+of its unit tests - and that the console is handed back exactly as it was
+found.
+
+The unit tests (`tests/unit/Show-InteractiveTranscript.Player*.Tests.ps1`)
+run the playback loop with a scripted key sequence and a fake clock by
+mocking the loop's console seams. The system tests add the real thing:
+
+| Step | Action |
+|------|--------|
+| 1 | Write a line-oriented cast (one line every half second) |
+| 2 | Run the player in its own process from a runner that records the console state before and after |
+| 3 | Unix (tmux): a detached tmux session is the terminal emulator. Drive it with `tmux send-keys` (Space, Left, p, q) and read the rendered screen with `tmux capture-pane` |
+| 4 | Assert the start frame, the clock in the status bar, the rebuilt screen after a backward seek, the `PAUSED` state, and that nothing is written while paused |
+| 5 | Windows: the hidden-console runner plays with `-Progress`; assert the VT flag, cursor, code page and window size are restored |
+
+**Why tmux**: it renders the VT chrome of the status bar (scroll region,
+cursor save/restore) the way a real terminal does, and a detached session
+needs no terminal of its own - so it works under CI's redirected stdio.
+`tmux display-message` also reports the replay cursor position, which
+proves the bar is painted without moving the cursor into it.
+
+**Why a hidden console on Windows**: CI has no interactive desktop, but
+`Start-Process -WindowStyle Hidden` gives the runner a real conhost. It
+cannot receive keystrokes there, so the Windows test covers the hands-free
+`-Progress` path and the console restoration (a fresh PowerShell 7 console
+starts without VT processing, which the status bar needs); the key-driven
+path is covered by the tmux test on the Unix runners and by the unit tests
+everywhere.
+
 ## Platform Support Matrix
 
 | Test | Windows CI | Windows local | Linux CI | Linux local | macOS CI | macOS local |
@@ -177,9 +210,13 @@ CI builds it from source; skips gracefully if unavailable.
 | asciinema cross-check | n/a | n/a | yes | yes* | yes | yes* |
 | tmux cross-check | n/a | n/a | yes | yes* | yes | yes* |
 | console-logger cross-check | yes | yes | n/a | n/a | n/a | n/a |
+| Playback player, real console (issue #19) | yes (`-Progress`, hidden console) | yes | yes (tmux, keys) | yes | yes (tmux, keys) | yes |
 
 \* The cross-checks need their tool: CI installs asciinema and tmux on
 every Unix runner; elsewhere they skip when the tool is missing.
+
+The playback player test needs tmux on Unix (CI installs it) and skips
+without it.
 
 ## How Unix recording works in CI
 
