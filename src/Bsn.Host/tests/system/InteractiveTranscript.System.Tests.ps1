@@ -1352,4 +1352,193 @@ Write-Output 'METACHAR:a|b&c<d>e^f'
             $plainView.IndexOf('SYSMARK-B: after TUI exit') | Should -Be (-1) -Because 'content produced after the stop signal must not be recorded'
         }
     }
+
+    Context 'Issue #19: the playback player on a real console' {
+        # https://github.com/BSVN/Lmt.Commons/issues/19
+        # The unit tests drive the player loop through its console seams
+        # with a scripted key sequence and a fake clock. These two tests
+        # run it against the real thing: a terminal emulator that renders
+        # the VT chrome (tmux, Unix) and the Windows console host (a hidden
+        # console on the CI runner), each proving the console is handed back
+        # exactly as it was found.
+        BeforeAll {
+            # A line-oriented recording: one line every half second, ten seconds.
+            $playerCastLines = @('{"version": 2, "width": 100, "height": 30, "timestamp": 1793895000, "env": {"TERM": "xterm-256color"}}')
+            $playerCastLines += @(1..20 | ForEach-Object -Process {
+                    '[{0}, "o", "PLAYER-LINE-{1:00} lorem ipsum\r\n"]' -f (($_ - 1) * 0.5).ToString([System.Globalization.CultureInfo]::InvariantCulture), $_
+                })
+            $script:PlayerCastPath = Join-Path -Path $TestDrive -ChildPath 'player.cast'
+            Set-Content -LiteralPath $script:PlayerCastPath -Value $playerCastLines -Encoding UTF8
+
+            # The player in its own process; reports the console state from
+            # before and after the playback and how long the playback took.
+            $script:PlayerRunnerPath = Join-Path -Path $TestDrive -ChildPath 'player-runner.ps1'
+            @'
+param($RepoRoot, $CastPath, $Mode, $ResultPath)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $RepoRoot 'src/Bsn.Common/Bsn.Common.psd1') -Force
+Import-Module (Join-Path $RepoRoot 'src/Bsn.Host/Bsn.Host.psd1') -Force
+function Get-ConsoleState {
+    # Every probe is optional: a platform without the API (CursorVisible on
+    # Unix, the console mode without a Windows console) reports $null.
+    $state = @{ VirtualTerminal = $null; CursorVisible = $null; CodePage = $null; Width = $null; Height = $null }
+    try { $state.VirtualTerminal = [Bsn.Host.Interop.ConsoleOutputInterop]::IsVirtualTerminalProcessingEnabled() } catch { }
+    try { $state.CursorVisible = [Console]::CursorVisible } catch { }
+    try { $state.CodePage = [Console]::OutputEncoding.CodePage } catch { }
+    try { $state.Width = [Console]::WindowWidth } catch { }
+    try { $state.Height = [Console]::WindowHeight } catch { }
+    return $state
+}
+$before = Get-ConsoleState
+Write-Host 'PLAYER-START'
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
+$parameters = @{ Path = $CastPath }
+switch ($Mode) {
+    'Player' { $parameters.Player = $true }
+    'Progress' { $parameters.Progress = $true }
+    default { throw "Unknown player-runner mode '$Mode'." }
+}
+Show-InteractiveTranscript @parameters
+$elapsed = $clock.Elapsed.TotalSeconds
+Write-Host ''
+Write-Host 'PLAYER-AFTER-PLAYBACK'
+@{ Before = $before; After = (Get-ConsoleState); ElapsedSec = $elapsed } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $ResultPath
+'@ | Set-Content -LiteralPath $script:PlayerRunnerPath -Encoding UTF8
+
+            $script:PlayerResultPath = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ('bsn-player-result-' + [guid]::NewGuid().ToString('N') + '.json')
+        }
+
+        It 'pins the status bar on the Windows console and hands the console back untouched (-Progress)' {
+            if (-not $script:IsWindowsPlatform) {
+                Set-ItResult -Skipped -Because 'the Windows console host (conhost) is the console this test is about; Unix terminals are covered by the tmux test.'
+            }
+
+            # The hidden console of the runner is a real conhost: the status
+            # bar needs VT processing switched on for it (a fresh PowerShell 7
+            # console starts without the flag), and the playback must switch
+            # it - and everything else it touched - back.
+            $outcome = Invoke-BsnHiddenRunner -RunnerScript (Get-Content -LiteralPath $script:PlayerRunnerPath -Raw) `
+                -RunnerArguments @('-RepoRoot', ('"{0}"' -f $script:RepoRoot), '-CastPath', ('"{0}"' -f $script:PlayerCastPath), '-Mode', 'Progress', '-ResultPath', ('"{0}"' -f $script:PlayerResultPath)) `
+                -ResultPath $script:PlayerResultPath -WorkDirectoryPrefix 'bsn-player-'
+
+            $outcome.After.Width | Should -Be $outcome.Before.Width -Because 'the console window keeps its width'
+            $outcome.After.Height | Should -Be $outcome.Before.Height -Because 'the console window keeps its height'
+            $outcome.After.CodePage | Should -Be $outcome.Before.CodePage -Because 'the playback restores the console output encoding it found (issue #5)'
+            $outcome.After.CursorVisible | Should -BeTrue -Because 'the player hides the cursor for the playback and must show it again'
+            $outcome.Before.VirtualTerminal | Should -Not -BeNullOrEmpty -Because 'the runner runs in a real console, whose output mode can be read'
+            $outcome.After.VirtualTerminal | Should -Be $outcome.Before.VirtualTerminal -Because 'the player enables VT processing for the status bar and must restore the console output mode it found'
+            $outcome.ElapsedSec | Should -BeGreaterThan 9 -Because 'the ten-second recording plays with its recorded timing'
+        }
+
+        It 'plays under real keys in a real terminal and hands the terminal back (tmux, Unix)' {
+            if ($script:IsWindowsPlatform) {
+                Set-ItResult -Skipped -Because 'tmux is not available on Windows; the console host is covered by the -Progress test.'
+            }
+            if (-not $script:HasTmux) {
+                Set-ItResult -Skipped -Because 'tmux is not installed. Install it (apt/brew install tmux) to run this end-to-end test; CI installs it on every Unix runner.'
+            }
+
+            $tmux = Get-Command -Name 'tmux' -ErrorAction 'Stop'
+            $sessionName = 'bsn-player-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+            $playerCommand = 'pwsh -NoProfile -ExecutionPolicy Bypass -File "{0}" -RepoRoot "{1}" -CastPath "{2}" -Mode Player -ResultPath "{3}"' -f $script:PlayerRunnerPath, $script:RepoRoot, $script:PlayerCastPath, $script:PlayerResultPath
+            # The text of the pane as the emulator holds it.
+            $pane = {
+                param([string]$Target)
+                return ((& $tmux.Source capture-pane -t $Target -p) -join [string][char]10)
+            }
+            # Waits until the rendered pane satisfies a condition and returns
+            # the pane text that did (or the last text on timeout, for the
+            # assertion to report). Every step waits for what it expects
+            # instead of sleeping a fixed time: starting pwsh and drawing
+            # the first frame takes anything from a few hundred
+            # milliseconds on a native filesystem to seconds on a loaded
+            # machine or a slow mount.
+            $waitPane = {
+                param([string]$Target, [scriptblock]$Until, [int]$TimeoutSeconds = 30)
+                $timer = [System.Diagnostics.Stopwatch]::StartNew()
+                $text = ''
+                do {
+                    $text = & $pane $Target
+                    if (& $Until $text) { return $text }
+                    Start-Sleep -Milliseconds 150
+                } while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+                return $text
+            }
+            $lineCount = { param([string]$Text) return @([regex]::Matches($Text, 'PLAYER-LINE-')).Count }
+
+            try {
+                # A detached session needs no terminal of its own (it runs under CI's redirected stdio).
+                & $tmux.Source new-session -d -s $sessionName -x 100 -y 30 $playerCommand
+                & $tmux.Source set-option -t $sessionName remain-on-exit on
+
+                # The start frame waits for the first key.
+                $startFrame = & $waitPane $sessionName { param($text) $text -like '*Bsn.Host transcript player*' }
+                $startFrame | Should -BeLike '*Bsn.Host transcript player*' -Because 'the start frame names the file before the first key'
+                $startFrame | Should -BeLike '*Space play*' -Because 'the start frame names the keys'
+                $startFrame | Should -Not -BeLike '*PLAYER-LINE*' -Because 'nothing plays before the first key'
+                # The emulator reports where the replay cursor is: painting
+                # the bar (rows 27-29 of the 30-row pane) must not leave the
+                # cursor inside it.
+                [int](& $tmux.Source display-message -p -t $sessionName '#{cursor_y}') | Should -BeLessThan 27 -Because 'the status bar is painted without moving the replay cursor into it'
+                [int](& $tmux.Source display-message -p -t $sessionName '#{cursor_x}') | Should -Be 0
+
+                # Space plays. Once three recorded lines are on screen
+                # (about a second in), Left seeks back five seconds.
+                & $tmux.Source send-keys -t $sessionName Space
+                $null = & $waitPane $sessionName { param($text) (& $lineCount $text) -ge 3 }
+                $playing = & $waitPane $sessionName { param($text) $text -like '*00:0* / 00:09*' }
+                (& $lineCount $playing) | Should -BeGreaterThan 2 -Because 'the recording plays under the real terminal'
+                $playing | Should -BeLike '*00:0* / 00:09*' -Because 'the status bar shows the clock of the window'
+
+                # The screen is rebuilt from the start of the window: the
+                # lines start again at 01, and the bar shows the jump.
+                & $tmux.Source send-keys -t $sessionName Left
+                $sought = & $waitPane $sessionName { param($text) ($text -like '*PLAYER-LINE-01*') -and ($text -like '*-5s*') }
+                $sought | Should -BeLike '*PLAYER-LINE-01*' -Because 'a backward seek clears the screen and rebuilds it from the start of the window'
+                $sought | Should -BeLike '*-5s*' -Because 'the status shows the jump where the state glyph was'
+                $lineNumbers = @([regex]::Matches($sought, 'PLAYER-LINE-(\d+)') | ForEach-Object -Process { [int]$_.Groups[1].Value })
+                # The rebuilt screen starts at the first line and runs in
+                # order. How many lines have played since the seek depends
+                # on how fast a loaded machine got around to this capture,
+                # so the count itself is not asserted.
+                ($lineNumbers -join ',') | Should -Be ((1..$lineNumbers.Count) -join ',') -Because 'the rebuilt screen shows what the recording showed at the start, in order'
+
+                # p pauses: the recorded lines stop, the bar says so.
+                & $tmux.Source send-keys -t $sessionName p
+                $paused = & $waitPane $sessionName { param($text) $text -like '*PAUSED*' }
+                $paused | Should -BeLike '*PAUSED*' -Because 'the status bar marks the paused state'
+                Start-Sleep -Milliseconds 1200
+                $stillPaused = & $pane $sessionName
+                (& $lineCount $stillPaused) | Should -Be (& $lineCount $paused) -Because 'a paused playback writes nothing'
+
+                # q quits: the player ends long before the recording would.
+                & $tmux.Source send-keys -t $sessionName q
+                $deadline = [System.Diagnostics.Stopwatch]::StartNew()
+                while (-not (Test-Path -LiteralPath $script:PlayerResultPath)) {
+                    if ($deadline.Elapsed.TotalSeconds -gt 60) {
+                        throw 'The player did not exit within 60 seconds of the quit key.'
+                    }
+                    Start-Sleep -Milliseconds 200
+                }
+                Start-Sleep -Milliseconds 500
+                $after = & $pane $sessionName
+            }
+            finally {
+                & $tmux.Source kill-session -t $sessionName 2>$null
+            }
+
+            $after | Should -BeLike '*PLAYER-AFTER-PLAYBACK*' -Because 'the shell that ran the player continues after the quit'
+            $after | Should -Not -BeLike '*Space pause*' -Because 'the status bar is gone once the player exited'
+            $after | Should -Not -BeLike '*00:0* / 00:09*' -Because 'no chrome is left on the terminal'
+            $after | Should -Not -BeLike '*PLAYER-LINE-20*' -Because 'the quit key ended the playback before the ten-second recording ran out'
+
+            $outcome = Get-Content -LiteralPath $script:PlayerResultPath -Raw | ConvertFrom-Json
+            Remove-Item -LiteralPath $script:PlayerResultPath -Force -ErrorAction 'SilentlyContinue'
+            $outcome.ElapsedSec | Should -BeGreaterThan 2.0 -Because 'the playback covered a second of playing and the pause'
+            $outcome.ElapsedSec | Should -BeLessThan 9.0 -Because 'the quit key ended the playback instead of letting the ten-second recording run out'
+            $outcome.After.CodePage | Should -Be $outcome.Before.CodePage -Because 'the playback restores the console output encoding it found'
+            $outcome.After.Width | Should -Be $outcome.Before.Width
+            $outcome.After.Height | Should -Be $outcome.Before.Height
+        }
+    }
 }

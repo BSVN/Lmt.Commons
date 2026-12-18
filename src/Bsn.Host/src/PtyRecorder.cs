@@ -54,6 +54,77 @@ namespace Bsn.Host.Interop
     }
 
     /// <summary>
+    /// Console OUTPUT mode interop for the playback player chrome (issue 19).
+    /// The status line of Show-InteractiveTranscript is drawn with VT
+    /// sequences (a DECSTBM scroll region that keeps the bar out of the
+    /// replayed stream, cursor addressing), which a console interprets only
+    /// while virtual terminal processing is enabled on its output handle.
+    /// A console host does not necessarily enable it: a fresh pwsh 7 console
+    /// starts without it (PSReadLine turns it on when it renders a prompt),
+    /// so the sequences would be printed as text. The player enables the
+    /// flag for the duration of the playback and restores the mode it found.
+    /// Public because PowerShell script (outside this assembly) drives it.
+    /// </summary>
+    public static class ConsoleOutputInterop
+    {
+        private const int STD_OUTPUT_HANDLE = -11;
+        private const uint ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr GetStdHandle(int nStdHandle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
+
+        /// <summary>
+        /// Enables virtual terminal processing on the standard output handle
+        /// and returns the mode that was in effect before. Returns null when
+        /// the process has no console output (redirected) or the console
+        /// refuses the flag (a console older than Windows 10, legacy console
+        /// mode): the caller then plays without the status line.
+        /// </summary>
+        public static int? EnableVirtualTerminalProcessing()
+        {
+            IntPtr handle = GetStdHandle(STD_OUTPUT_HANDLE);
+            uint mode;
+            if (!GetConsoleMode(handle, out mode))
+            {
+                return null;
+            }
+
+            if (!SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            {
+                return null;
+            }
+
+            return (int)mode;
+        }
+
+        /// <summary>
+        /// Restores a console output mode previously returned by
+        /// <see cref="EnableVirtualTerminalProcessing" />.
+        /// </summary>
+        public static void RestoreMode(int mode)
+        {
+            SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), (uint)mode);
+        }
+
+        /// <summary>
+        /// Whether virtual terminal processing is currently enabled on the
+        /// standard output handle; false when the process has no console
+        /// output. Diagnostic for the player's tests.
+        /// </summary>
+        public static bool IsVirtualTerminalProcessingEnabled()
+        {
+            uint mode;
+            return GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), out mode) && (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
+        }
+    }
+
+    /// <summary>
     /// Records a command line inside a Windows pseudo-console (ConPTY), teeing
     /// the VT stream with timestamps into an asciicast v2 file. Modelled on the
     /// EchoCon sample from the microsoft/terminal repository.

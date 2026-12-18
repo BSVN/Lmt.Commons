@@ -16,7 +16,7 @@ at module scope.
 |---|---|
 | `Start-InteractiveTranscript` | Record an interactive session (including TUI apps) to asciicast v2 or v3 |
 | `Stop-InteractiveTranscript` | Finalize the recording from inside the recorded session |
-| `Show-InteractiveTranscript` | Play a recording back in the console (`asciinema play`, PowerShell-native) |
+| `Show-InteractiveTranscript` | Play a recording back in the console (`asciinema play`, PowerShell-native; with an optional interactive player: pause, seek, speed keys) |
 
 ## Start / Stop workflow
 

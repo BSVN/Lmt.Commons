@@ -382,6 +382,67 @@ before:
   - The Linux build measured here (WSL, pwsh 7.6) ships no about topics,
     and runs with the invariant culture (`LANG=C.UTF-8`). A test names
     no built-in about topic and sets a session culture itself.
+- The playback player of `Show-InteractiveTranscript` (issue #19) keeps its
+  contract in code structure. Without `-Player`/`-Progress` the cmdlet
+  runs `Invoke-BsnRawCastPlayback`, which writes nothing but the cast's own
+  output events: keep that loop byte-for-byte raw (it is what CI and piped
+  consumers rely on). The player engine (`Invoke-BsnPlayerPlayback`)
+  touches the console only through seam functions (`Show-BsnPlayerText`,
+  `Read-BsnPlayerKey`, `Wait-BsnPlaybackSlice`, `Test-BsnPlayerConsole`,
+  `Enter/Exit-BsnPlayerChrome`); the Pester tests drive it with a scripted
+  key sequence and a fake clock by mocking exactly those, and the system
+  tests run it on a real terminal (tmux) and a real hidden conhost. Pure
+  logic (window slicing, seek clamping, event index, status text, VT
+  sequences) lives in pure helpers pinned by exact-string tests. The status
+  bar is a DECSTBM scroll region plus DECSC/DECRC cursor save/restore (the
+  Write-Progress technique) and nothing in the player may query the
+  terminal: a cursor-position report is answered on standard input, where
+  the key polling reads. A fresh pwsh 7 console starts WITHOUT VT
+  processing (PSReadLine turns it on for its prompt), so the player enables
+  it through `ConsoleOutputInterop` and restores the console mode it found.
+  `-Loop` is a switch and `-LoopCount` carries the pass count: a
+  PowerShell parameter cannot be both a switch and take a value.
+- Test private functions under `Set-StrictMode -Version Latest` inside
+  `& $module { ... }`: a script block invoked in the module scope does NOT
+  inherit the strict mode of the module loader, so without it the tests
+  pass while the same function fails in production (it let an undefined
+  variable through the first player unit tests; the real-terminal run
+  caught it). The player tests show the pattern.
+- `It -ForEach` binds its data when the `It` is DEFINED, not when it runs.
+  An inline array or a plain variable assigned in the block body expands;
+  a variable from `BeforeAll` - and any `$script:`-scoped variable anywhere
+  - silently yields ZERO tests: nothing fails, the container is `NotRun`,
+  so even a guard in `AfterAll` never runs. Verified on Pester 5.9.1 on
+  both editions; `BeforeDiscovery` also works. For a table of cases prefer
+  a `BeforeAll` variable walked by one `It` that reports every mismatch,
+  or inline `-ForEach` data used through `$_` only. Codecov's patch comment
+  exposed the first occurrence (a "tested" function at 0% coverage); when
+  tests are added, also check that each runner's test count rises by the
+  number added.
+- `ConsoleKeyInfo` test data: the constructor takes three booleans (shift,
+  alt, control), not a `ConsoleModifiers` value, and modifier flags must be
+  resolved by name (`ConsoleModifiers` is Alt = 1, Shift = 2, Control = 4).
+  .NET Framework has no `ConsoleModifiers.None` and no `ConsoleKey.None`
+  (.NET Core added them): use the zero flag there, and run the tests on
+  Windows PowerShell 5.1 as well as PowerShell 7.
+- A rename has to cover text, not only identifiers. Tests start child
+  processes with command lines and write their runner scripts from
+  here-strings, where a parameter name is a string: renaming the player
+  switch to `-Player` replaced the runner's comparison (`$Mode -eq
+  'Player'`) but not the text that passes the mode (`-Mode Interactive`),
+  and the runner's `else` mapped every mode it did not know to
+  `-Progress`, so the tmux test turned into a different test that only
+  the Unix runners execute. After a rename search the old name as a bare
+  word in every file type, and let a runner throw on what it does not
+  know.
+- A sleep is only as precise as the OS timer: measured with the
+  Stopwatch, `Start-Sleep -Milliseconds 15` returns after 14.58 ms on
+  Windows (12 of 300 calls on PowerShell 7, 21 of 300 on Windows
+  PowerShell 5.1), so "waited at least the requested time" is false as
+  an assertion. Assert a wait with a tolerance (most of the slice, and
+  no hang), and measure the margin over a few hundred iterations before
+  trusting a timing test: at a 4 % failure rate, five clean runs in a
+  row are the normal outcome.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace

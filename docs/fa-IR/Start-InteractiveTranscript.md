@@ -19,7 +19,7 @@ sconfig، vim، htop یا nmtui - در یک فایل asciicast v2/v3 قابل‌
 |---|---|
 | `Start-InteractiveTranscript` | ضبط یک نشست تعاملی (از جمله برنامه‌های TUI) در asciicast v2 یا v3 |
 | `Stop-InteractiveTranscript` | نهایی کردن ضبط از داخل نشست ضبط‌شده |
-| `Show-InteractiveTranscript` | پخش یک ضبط در کنسول (معادل `asciinema play` و بومی در PowerShell) |
+| `Show-InteractiveTranscript` | پخش یک ضبط در کنسول (معادل `asciinema play` و بومی در PowerShell؛ همراه با یک پخش‌کنندهٔ تعاملی اختیاری: مکث، پرش و کلیدهای سرعت) |
 
 ## گردش کار شروع / توقف
 

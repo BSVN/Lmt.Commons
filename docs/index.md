@@ -50,6 +50,10 @@ Start-InteractiveTranscript -Command 'nmtui' -Path .\demo.cast
 # Play a recording back in the console (or: asciinema play .\demo.cast)
 Show-InteractiveTranscript .\demo.cast -Speed 4 -IdleTimeLimit 2
 
+# Or review it in the interactive player: pause, seek, speed, replay
+Show-InteractiveTranscript .\demo.cast -Player
+Show-InteractiveTranscript .\audit\session01.cast -Start 00:10:00 -End 00:12:30
+
 # Read help in another language, without changing the culture of the session
 # (for modules and scripts that ship their help in several cultures)
 Get-BsnHelp Get-ContosoReport -UICulture nl-NL
