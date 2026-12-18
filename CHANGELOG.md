@@ -198,8 +198,8 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   - `-Progress`: the status line (clock, bar, percentage, speed) without
     reading any key.
   - `-Start`/`-End` (`TimeSpan`): plays only that part of the recording,
-    with the original timing inside the window; works without
-    interactive mode.
+    with the original timing inside the window; works in the raw
+    replay, without `-Player`.
   - `-Loop` (repeat until quit) and `-LoopCount <n>` (repeat `n` times).
   - Degradation instead of hangs: `-Player` with redirected standard
     input fails up front with a clear error; where no status bar can be
@@ -219,6 +219,10 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
     console seams with a scripted key sequence and a fake clock, and
     end-to-end on a real terminal (tmux on the Linux/macOS CI runners)
     and a real Windows console host (hidden-console system test).
+  - Documented in English and in Persian (`fa-IR`): the page of the
+    cmdlet, the playback section of `about_Bsn.Host` (site page and
+    module topic) and the quick start carry the player in both
+    cultures.
   [#19](https://github.com/BSVN/Lmt.Commons/issues/19)
 - **Capture-time audit metadata in the cast header (the `bsn` block)**:
   `Start-InteractiveTranscript` stamps the session context into the

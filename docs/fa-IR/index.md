@@ -66,6 +66,13 @@ Start-InteractiveTranscript -Command 'nmtui' -Path .\demo.cast
 Show-InteractiveTranscript .\demo.cast -Speed 4 -IdleTimeLimit 2
 ```
 
+بازبینی ضبط در پخش‌کنندهٔ تعاملی: مکث، پرش، سرعت و پخش دوباره
+
+```powershell
+Show-InteractiveTranscript .\demo.cast -Player
+Show-InteractiveTranscript .\audit\session01.cast -Start 00:10:00 -End 00:12:30
+```
+
 خواندن راهنما به زبان دیگر، بدون تغییر فرهنگ نشست (برای ماژول‌ها و
 اسکریپت‌هایی که راهنمای خود را در چند فرهنگ عرضه می‌کنند):
 
