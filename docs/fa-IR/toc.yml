@@ -1,0 +1,36 @@
+- name: صفحهٔ اصلی
+  href: index.md
+- name: Bsn.Common
+  items:
+  - name: about_Bsn.Common
+    href: about_Bsn.Common.md
+  - name: Get-BsnOperatingSystem
+    href: Get-BsnOperatingSystem.md
+- name: Bsn.Core
+  items:
+  - name: about_Bsn.Core
+    href: about_Bsn.Core.md
+  - name: Get-BsnHelp
+    href: Get-BsnHelp.md
+- name: Bsn.Host
+  items:
+  - name: about_Bsn.Host
+    href: about_Bsn.Host.md
+  - name: Start-InteractiveTranscript
+    href: Start-InteractiveTranscript.md
+  - name: Stop-InteractiveTranscript
+    href: Stop-InteractiveTranscript.md
+  - name: Show-InteractiveTranscript
+    href: Show-InteractiveTranscript.md
+  - name: ConvertTo-BsnTranscript
+    href: ConvertTo-BsnTranscript.md
+  - name: ConvertTo-BsnAuditRecord
+    href: ConvertTo-BsnAuditRecord.md
+  - name: Export-BsnAuditLog
+    href: Export-BsnAuditLog.md
+- name: Bsn.SystemManagement
+  items:
+  - name: about_Bsn.SystemManagement
+    href: about_Bsn.SystemManagement.md
+  - name: Suspend-Computer
+    href: Suspend-Computer.md

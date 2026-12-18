@@ -28,12 +28,15 @@ BeforeAll {
     $script:OriginalUICulture = [System.Threading.Thread]::CurrentThread.CurrentUICulture
     [System.Threading.Thread]::CurrentThread.CurrentUICulture = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')
 
-    function Get-BsnCultureFile {
-        # The names of the files a culture folder holds, sorted.
-        param([string]$Path)
+    function Get-BsnCultureFileName {
+        # The names of the files a culture folder holds, sorted: the about
+        # topics of a module folder, the pages of a docs folder. The comma
+        # keeps an empty folder an empty array across the function
+        # boundary, where PowerShell would hand the caller $null.
+        param([string]$Path, [string]$Filter = '*')
 
-        if (-not (Test-Path -LiteralPath $Path)) { return @() }
-        return @(Get-ChildItem -LiteralPath $Path -File | ForEach-Object { $_.Name } | Sort-Object)
+        if (-not (Test-Path -LiteralPath $Path)) { return ,@() }
+        return ,@(Get-ChildItem -LiteralPath $Path -File -Filter $Filter | ForEach-Object { $_.Name } | Sort-Object)
     }
 
     function Test-BsnRedirectPage {
@@ -69,16 +72,16 @@ Describe 'The fa-IR help culture of the repository' {
     It 'ships every module about topic of en-US in fa-IR as well, and nothing else' {
         $script:Modules.Count | Should -BeGreaterThan 0
         foreach ($module in $script:Modules) {
-            $english = Get-BsnCultureFile -Path (Join-Path -Path $module.FullName -ChildPath $script:EnglishCulture)
-            $persian = Get-BsnCultureFile -Path (Join-Path -Path $module.FullName -ChildPath $script:PersianCulture)
+            $english = Get-BsnCultureFileName -Path (Join-Path -Path $module.FullName -ChildPath $script:EnglishCulture)
+            $persian = Get-BsnCultureFileName -Path (Join-Path -Path $module.FullName -ChildPath $script:PersianCulture)
             Get-BsnCultureDifference -First $english -Second $persian |
                 Should -BeNullOrEmpty -Because ("the {0} folder of {1} must hold the same help files as its {2} folder: a culture resolves only the topics it has (issue #48)" -f $script:PersianCulture, $module.Name, $script:EnglishCulture)
         }
     }
 
     It 'ships every page of the online help in fa-IR as well, and nothing else' {
-        $english = Get-BsnCultureFile -Path (Join-Path -Path $script:DocsDirectory -ChildPath $script:EnglishCulture)
-        $persian = Get-BsnCultureFile -Path (Join-Path -Path $script:DocsDirectory -ChildPath $script:PersianCulture)
+        $english = Get-BsnCultureFileName -Path (Join-Path -Path $script:DocsDirectory -ChildPath $script:EnglishCulture) -Filter '*.md'
+        $persian = Get-BsnCultureFileName -Path (Join-Path -Path $script:DocsDirectory -ChildPath $script:PersianCulture) -Filter '*.md'
         $english.Count | Should -BeGreaterThan 0
         Get-BsnCultureDifference -First $english -Second $persian |
             Should -BeNullOrEmpty -Because ("docs/{0} must hold the same pages as docs/{1}: the locale selector of the site maps a page to the page of its own name (issue #48)" -f $script:PersianCulture, $script:EnglishCulture)
@@ -148,16 +151,25 @@ Describe 'The fa-IR help culture of the repository' {
         }
     }
 
-    It 'registers every page of the online help in the navigation' {
-        # DocFX 2.82 does not report a page that docs/toc.yml leaves out,
-        # not even with warnings as errors (measured): the page would just
-        # stay unreachable from the site. A redirect stub is not listed on
-        # purpose; it exists for the locale selector, which maps a culture
-        # root to the root of the other culture.
-        $linked = @(
-            Get-Content -LiteralPath (Join-Path -Path $script:DocsDirectory -ChildPath 'toc.yml') -Encoding UTF8 |
-                ForEach-Object { if ($_ -match '^\s+href:\s*(\S+)\s*$') { $Matches[1] } }
-        )
+    It 'registers every page of the online help in the navigation of its folder' {
+        # DocFX 2.82 does not report a page that its toc leaves out, not
+        # even with warnings as errors (measured): the page would just
+        # stay unreachable from the site. Each culture folder carries its
+        # own toc.yml next to its pages, so a page is registered where it
+        # lives and the header navigation of the English pages stays
+        # English. A redirect stub is not listed on purpose: it exists for
+        # the locale selector.
+        $linked = @()
+        foreach ($folder in @('.', $script:EnglishCulture, $script:PersianCulture)) {
+            $tocPath = Join-Path -Path $script:DocsDirectory -ChildPath (Join-Path -Path $folder -ChildPath 'toc.yml')
+            if (-not (Test-Path -LiteralPath $tocPath)) { continue }
+            foreach ($line in (Get-Content -LiteralPath $tocPath -Encoding UTF8)) {
+                if ($line -match '^\s+href:\s*(\S+)\s*$') {
+                    $linked += if ($folder -eq '.') { $Matches[1] } else { $folder + '/' + $Matches[1] }
+                }
+            }
+        }
+
         $pages = @('index.md') + @(
             foreach ($culture in $script:EnglishCulture, $script:PersianCulture) {
                 Get-ChildItem -LiteralPath (Join-Path -Path $script:DocsDirectory -ChildPath $culture) -File -Filter '*.md' |
@@ -166,6 +178,6 @@ Describe 'The fa-IR help culture of the repository' {
             }
         )
         Compare-Object -ReferenceObject ($pages | Sort-Object) -DifferenceObject ($linked | Sort-Object) |
-            Should -BeNullOrEmpty -Because 'docs/toc.yml must link every content page of every culture, and no page that does not exist'
+            Should -BeNullOrEmpty -Because 'every content page must be registered in the toc.yml of its own folder, and no page that does not exist'
     }
 }
