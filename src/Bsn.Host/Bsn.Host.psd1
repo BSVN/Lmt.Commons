@@ -8,6 +8,7 @@
     Description = 'Interactive terminal session recording for PowerShell hosts: records commands - including full-screen TUI applications - to replayable asciicast v2 files, with in-console playback, text transcript and structured audit log export (NDJSON, RFC 5424 syslog, Splunk HEC) and optional video rendering.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
+    HelpInfoUri = 'https://bsvn.github.io/Lmt.Commons/help/Bsn.Host/'
     RequiredModules = @(
         @{ ModuleName = 'Bsn.Common'; ModuleVersion = '0.1.1' }
     )

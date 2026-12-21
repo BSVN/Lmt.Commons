@@ -16,6 +16,11 @@ model). License is GPL-3.0 — do not relicense module code.
   Package task strips `tests/` before publishing.
 - Module version source of truth = `ModuleVersion` in each `.psd1`. The
   gallery-compare logic in the Publish task depends on it.
+- Every module manifest declares `HelpInfoUri` at the top level (the
+  Plaster template sets it), and the culture folders of a module are what
+  `Update-Help` installs: the Docs workflow packages them into the
+  updatable help set of the help site. The rules are under "Updatable
+  help" below.
 
 ## Creating modules: Plaster only
 
@@ -382,6 +387,55 @@ before:
   - The Linux build measured here (WSL, pwsh 7.6) ships no about topics,
     and runs with the invariant culture (`LANG=C.UTF-8`). A test names
     no built-in about topic and sets a session culture itself.
+- Updatable help (issue #56): `Update-Help` and `Save-Help` download the
+  culture folders of a module from the help site. The rules, each measured
+  against the engine's source and on Windows PowerShell 5.1 and
+  PowerShell 7:
+  - Every module manifest declares `HelpInfoUri` as a TOP-LEVEL key
+    (`https://bsvn.github.io/Lmt.Commons/help/<Module>/`; the Plaster
+    template ships it). The engine reads that key and no other
+    (`ModuleCmdletBase.GetScalarFromData` over the keys of the manifest):
+    under `PrivateData.PSData` it is ignored, and `Update-Help` fails with
+    "does not support updatable help" - the defect of issue #56. The value
+    is a folder URL ending in `/` (or redirecting to one). A URL naming the
+    HelpInfo file fails with "does not resolve to a container", one
+    without the slash with "cannot contain more than 10 redirections".
+  - The engine composes the file names itself and requests
+    `<HelpInfoUri><Module>_<GUID>_HelpInfo.xml`, then
+    `<HelpContentURI><Module>_<GUID>_<culture>_HelpContent.cab` on
+    Windows and the same name with `.zip` on Linux and macOS. A
+    cross-platform module ships both. The GUID is part of every name:
+    never change it on a published module.
+  - `tools/Build-BsnUpdatableHelp.ps1` builds the set from the culture
+    folders of the modules (`.txt` and `.xml` files only; any other file
+    fails the build, because the engine refuses the whole package over
+    it) and declares the module version as the four-part help version
+    (`0.3.0` becomes `0.3.0.0`: help changes only with a module release,
+    so a newer module always means newer help). `Build-AllDocs.ps1` writes
+    it to `site/help` from the latest release tag, after the DocFX builds;
+    the pull request gate packages HEAD there to exercise the tooling.
+    Nothing is published by hand, and a module on the Gallery supports
+    `Update-Help` only from the release that ships the key.
+  - The cabinet is written in PowerShell (an uncompressed MS-CAB: one
+    folder, data blocks of at most 32768 bytes). The cabinet API of
+    Windows verifies the checksum of every block and reads a block with a
+    checksum only when its length is a multiple of four: zero-pad the last
+    block and checksum cbData|cbUncomp<<16 with the 32-bit words of the
+    data (`expand.exe` answers 0xCA00A009 otherwise). A malformed cabinet
+    is NOT an error of `Update-Help`: it reports success, writes the local
+    HelpInfo XML and installs nothing (both editions). Tests therefore
+    compare the installed bytes, never only the absence of an error.
+  - The tests (`src/Bsn.Core/tests/UpdatableHelp.Tests.ps1`) hand the built
+    set to the real engine through `HttpListener` on
+    `http://localhost:<port>/` (no elevation needed on Windows) on a copy
+    of the modules whose manifests point at that server: `-Scope AllUsers`
+    must be passed on PowerShell 7 (its default is CurrentUser, which
+    writes into the user's help folder; Windows PowerShell 5.1 has no
+    `-Scope` and always writes into the module folder), `-Force` bypasses
+    the once-a-day check per module, and the call runs under
+    `$ErrorActionPreference = 'Stop'`: `Update-Help` has no common
+    parameters and writes its errors when the command ends, which Pester
+    otherwise counts as a failure it cannot catch.
 - The playback player of `Show-InteractiveTranscript` (issue #19) keeps its
   contract in code structure. Without `-Player`/`-Progress` the cmdlet
   runs `Invoke-BsnRawCastPlayback`, which writes nothing but the cast's own

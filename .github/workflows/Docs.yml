@@ -56,6 +56,9 @@ jobs:
       # gate); pushes to main and releases build every version - main, the
       # latest release at the site root, and one set per release tag, each
       # with the help cultures (en-US, fa-IR) its ref has.
+      # The site also carries the updatable help set that Update-Help and
+      # Save-Help download for the modules (/help/<Module>/): built from
+      # the latest release tag, and from the checked-out tree in the gate.
       - name: Build the documentation site
         shell: pwsh
         run: ./tools/Build-AllDocs.ps1 -SiteOutputDir site -MainOnly:($env:GITHUB_EVENT_NAME -eq 'pull_request')

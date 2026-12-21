@@ -8,6 +8,7 @@
     Description = 'Cross-platform system management cmdlets that fill the gaps left by the built-in PowerShell modules, starting with Suspend-Computer (sleep/hibernate) as requested in https://github.com/PowerShell/PowerShell/issues/28164.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
+    HelpInfoUri = 'https://bsvn.github.io/Lmt.Commons/help/Bsn.SystemManagement/'
     RequiredModules = @(
         @{ ModuleName = 'Bsn.Common'; ModuleVersion = '0.1.1' }
     )

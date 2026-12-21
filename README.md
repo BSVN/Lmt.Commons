@@ -60,6 +60,14 @@ The Persian cmdlet documentation is on the help site under `/fa-IR/`
 (use the language selector in the page header); the command help itself
 stays English, because comment-based help has a single language.
 
+The modules support updatable help: `Update-Help` downloads the about
+topics of a culture from the help site, and `Save-Help` puts them on a
+share for machines without internet access:
+
+```powershell
+Update-Help -Module Bsn.SystemManagement -UICulture fa-IR
+```
+
 ## The first module: Bsn.SystemManagement
 
 Provides basic system management functionality that PowerShell ships
@@ -152,6 +160,7 @@ touching the gallery.
 ```
 templates/BsnModule/     Plaster template that scaffolds new Bsn.* modules
 tools/New-BsnModule.ps1  Plaster wrapper for scaffolding
+tools/Build-*.ps1        docs site and updatable help build (run by the Docs workflow)
 src/                     one folder per generated module (the build targets it automatically)
 docs/                    module documentation, en-US and fa-IR (built by DocFX into the online help site)
 build.ps1                multi-module analyze/test/package/publish pipeline

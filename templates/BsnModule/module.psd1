@@ -15,6 +15,7 @@
     Description = '<%= $PLASTER_PARAM_Description %>'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
+    HelpInfoUri = 'https://bsvn.github.io/Lmt.Commons/help/<%= $PLASTER_PARAM_ModuleName %>/'
     FunctionsToExport = @('<%= $PLASTER_PARAM_CmdletName %>')
     CmdletsToExport = @()
     VariablesToExport = @()
