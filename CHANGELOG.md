@@ -6,6 +6,32 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Update-Help` and `Save-Help` work for every `Bsn.*` module**, in every
+  culture a module ships (`Update-Help -Module Bsn.SystemManagement
+  -UICulture fa-IR`), on Windows PowerShell 5.1 and on PowerShell 7 - on
+  Windows from a cabinet, on Linux and macOS from a zip. They failed with
+  "the specified module does not support updatable help": a module supports
+  them only when its manifest says where to download the help from, and no
+  `Bsn.*` manifest did. Each manifest now names that location
+  (`HelpInfoUri`, a top-level manifest key; under `PrivateData.PSData` the
+  engine ignores it, on both editions), and the online help site hosts the
+  help set under `https://bsvn.github.io/Lmt.Commons/help/<Module>/`: the
+  HelpInfo XML and one package per culture folder, holding the about topics
+  of the module. The Docs workflow builds it from the latest release tag
+  (`tools/Build-BsnUpdatableHelp.ps1`; the cabinet is written in
+  PowerShell, so the set builds on the Linux runner), and the Plaster
+  template ships the key for new modules. What installs is what a culture
+  folder holds: the about topics. Command help stays comment-based, and
+  therefore English. It takes effect with the next release of a module;
+  the manifests already on the PowerShell Gallery cannot be changed. The
+  tests run the real engine against a server on localhost on every CI
+  runner (the zip on Linux and macOS, the cabinet on Windows in both
+  editions, and `Save-Help` with the offline install through
+  `Update-Help -SourcePath`).
+  [#56](https://github.com/BSVN/Lmt.Commons/issues/56)
+
 ## [Bsn.Host 0.3.0] - 2026-12-19
 
 ### Added

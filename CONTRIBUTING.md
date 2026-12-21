@@ -97,6 +97,15 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   a Persian page starts with the header `_lang: fa-IR`; a Persian about
   topic is UTF-8 with a BOM and keeps its short description on line 5; a
   code block carries no sentence that mixes Persian with Latin text.
+- **The modules support updatable help.** Every manifest declares
+  `HelpInfoUri` at the top level (the Plaster template sets it for new
+  modules; under `PrivateData.PSData` the engine ignores the key), and the
+  Docs workflow packages the culture folders of the latest release into the
+  help set that `Update-Help` and `Save-Help` download from the help site.
+  There is nothing to publish by hand: changed help ships with the next
+  module release. Keep a culture folder to `.txt` and `.xml` files - the
+  packaging fails on anything else, because the engine would refuse the
+  whole package. The reasons are in [AGENTS.md](AGENTS.md).
 - **Naming**: private helpers follow `<ApprovedVerb>-Bsn<Noun>`. Public
   cmdlet nouns must be collision-safe: prefix the noun with `Bsn` when
   the bare noun sits in a namespace Microsoft or other vendors plausibly

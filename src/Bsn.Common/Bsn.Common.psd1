@@ -8,6 +8,7 @@
     Description = 'Shared internal helpers for the Bsn.* module family: operating system detection and common types.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
+    HelpInfoUri = 'https://bsvn.github.io/Lmt.Commons/help/Bsn.Common/'
     FunctionsToExport = @('Get-BsnOperatingSystem')
     CmdletsToExport = @()
     VariablesToExport = @()

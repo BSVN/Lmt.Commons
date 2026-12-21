@@ -9,10 +9,17 @@
 #                    HelpUri targets of released modules resolve here)
 #   /main/         = development documentation
 #   /vX.Y.Z/       = one documentation set per release tag
+#   /help/<Module>/ = updatable help of the latest release tag: what
+#                    Update-Help and Save-Help download for a module, in
+#                    every culture it ships (Build-BsnUpdatableHelp.ps1)
 # Each version holds its help cultures side by side (en-US, fa-IR, ...) as
 # the ref has them. versions.json at the site root feeds the built-in
 # version selector of the modern template; public/locales.json inside a
 # version feeds its locale selector (enabled by the docs/template layer).
+#
+# The updatable help lives at the site root only: the HelpInfoUri of a
+# released module's manifest names one fixed URL, so the help of the newest
+# release has to answer there.
 
 [CmdletBinding()]
 param(
@@ -41,6 +48,12 @@ if ($tagList.Count -gt 0) {
 }
 
 $buildScript = Join-Path -Path $PSScriptRoot -ChildPath 'Build-DocsSite.ps1'
+$helpScript = Join-Path -Path $PSScriptRoot -ChildPath 'Build-BsnUpdatableHelp.ps1'
+
+# The updatable help is published at /help/ of the site, and the manifests
+# name that URL: https://<pages host><site base path>/help/<Module>/.
+$helpUriBase = 'https://bsvn.github.io' + $SiteBasePath.TrimEnd('/') + '/help/'
+$helpOutput = Join-Path -Path $siteRoot -ChildPath 'help'
 
 # The main set is the checked-out tree: main itself on a push or a
 # release, and the merge commit of the pull request in the gate, so the
@@ -51,6 +64,11 @@ Write-Host 'Building docs for main -> site/main'
     -RepoRoot $RepoRoot -SiteBasePath $SiteBasePath -VersionPath 'main'
 
 if ($MainOnly) {
+    # The gate packages the help of the checked-out tree as well, so that a
+    # change to the tooling fails here and not at the next release. The
+    # deployed help is built from the release tag below.
+    Write-Host 'Packaging updatable help for HEAD -> site/help'
+    $null = & $helpScript -Ref 'HEAD' -OutputDir $helpOutput -RepoRoot $RepoRoot -HelpUriBase $helpUriBase
     return
 }
 
@@ -86,3 +104,8 @@ if ($stableTag) {
 [System.IO.File]::WriteAllText(
     (Join-Path -Path $siteRoot -ChildPath 'versions.json'),
     (ConvertTo-Json -InputObject $versionEntries -Compress))
+
+# Updatable help of the stable release, next to its documentation. Written
+# after the DocFX builds, which do not touch a folder they did not fill.
+Write-Host "Packaging updatable help for $stableTag (stable) -> site/help"
+$null = & $helpScript -Ref $stableTag -OutputDir $helpOutput -RepoRoot $RepoRoot -HelpUriBase $helpUriBase

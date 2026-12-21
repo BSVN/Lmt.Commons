@@ -8,6 +8,7 @@
     Description = 'Get-Help in a chosen UI culture: wraps the native Get-Help cmdlet and adds -UICulture to show the help a module or script ships for another language.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
+    HelpInfoUri = 'https://bsvn.github.io/Lmt.Commons/help/Bsn.Core/'
     FunctionsToExport = @('Get-BsnHelp')
     CmdletsToExport = @()
     VariablesToExport = @()
