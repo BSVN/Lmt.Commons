@@ -137,10 +137,11 @@ function Import-BsnHelpXmlCopy {
     }
 
     # Sessions that tests build by hand may not know of copies; one that
-    # does remembers the copy by object, so a replaced copy shows.
+    # does remembers the copy by object (by plain reference: see
+    # Test-BsnHelpSessionStale), so a replaced copy shows.
     $sessionCopies = $Session.PSObject.Properties['XmlCopies']
     if ($sessionCopies) {
-        $recorded = @($sessionCopies.Value | Where-Object -FilterScript { [object]::ReferenceEquals($_.Copy.PSObject.BaseObject, $copy.PSObject.BaseObject) })
+        $recorded = @($sessionCopies.Value | Where-Object -FilterScript { [object]::ReferenceEquals($_.Copy, $copy) })
         if ($recorded.Count -eq 1 -and -not $recorded[0].Imported) {
             # It could not be loaded before: not tried again in this session.
             return $null

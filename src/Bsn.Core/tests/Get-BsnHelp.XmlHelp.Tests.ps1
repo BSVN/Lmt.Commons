@@ -81,6 +81,90 @@ BeforeAll {
         return (@($HelpObject.PSObject.TypeNames) -join '|')
     }
 
+function Register-BsnTestFakeCopy {
+        # A module folder and what Bsn.Core keeps about a help-only copy of
+        # it (Import-BsnHelpXmlCopy), without making a copy: a folder with a
+        # root module file, the fact the worker reports for it, and an
+        # entry for $script:XmlCopies whose copy file does not exist. The
+        # entry is registered in the module; Unregister-BsnTestFakeCopy
+        # takes it out again.
+        param([string]$Name)
+
+        $folder = Join-Path -Path (Join-Path -Path $TestDrive -ChildPath 'fake-copies') -ChildPath $Name
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        $rootModulePath = Join-Path -Path $folder -ChildPath ($Name + '.psm1')
+        [System.IO.File]::WriteAllText($rootModulePath, 'function Get-Fake { }', (New-Object System.Text.UTF8Encoding($false)))
+        $fact = [pscustomobject]@{
+            ModuleName     = $Name
+            ModuleBase     = $folder
+            RootModulePath = $rootModulePath
+            HasCommentHelp = $true
+            HasXmlHelp     = $true
+        }
+        $copy = & (Get-Module -Name 'Bsn.Core') {
+            param($Folder, $RootModulePath, $CopyName)
+            Set-StrictMode -Version Latest
+            $entry = [pscustomobject]@{
+                Key   = $RootModulePath
+                Stamp = (Get-BsnHelpModuleStamp -ModuleBase $Folder)
+                Path  = (Join-Path -Path $Folder -ChildPath ('copy-of-' + $CopyName + '.psm1'))
+                Root  = (Join-Path -Path $Folder -ChildPath ('copy-root-of-' + $CopyName))
+            }
+            $script:XmlCopies = @($script:XmlCopies) + $entry
+            $entry
+        } $folder $rootModulePath $Name
+        return [pscustomobject]@{ Fact = $fact; Copy = $copy }
+    }
+
+    function Unregister-BsnTestFakeCopy {
+        param($Fake)
+
+        & (Get-Module -Name 'Bsn.Core') {
+            param($Copy)
+            Set-StrictMode -Version Latest
+            $script:XmlCopies = @($script:XmlCopies | Where-Object -FilterScript { -not ([object]::ReferenceEquals($_, $Copy)) })
+        } $Fake.Copy
+    }
+
+    function Invoke-BsnTestXmlCopy {
+        # Import-BsnHelpXmlCopy in the module's scope, with -Verbose: what
+        # it returned and what it said about the copy. What it says is the
+        # witness of whether it tried to load the copy: a failed load
+        # leaves nothing else behind in the session.
+        param($Session, $Fact, [string]$ResolvesTo)
+
+        $output = @(& (Get-Module -Name 'Bsn.Core') {
+            param($Session, $Fact, $ResolvesTo)
+            Set-StrictMode -Version Latest
+            Import-BsnHelpXmlCopy -Session $Session -CommandModules @($Fact) -ModulePath $Fact.RootModulePath -ResolvesTo $ResolvesTo -Verbose
+        } $Session $Fact $ResolvesTo 4>&1)
+        return [pscustomobject]@{
+            # "return $null" of the function is one null element in the
+            # captured output: nothing returned is an empty list.
+            Result   = @($output | Where-Object -FilterScript { $null -ne $_ -and $_ -isnot [System.Management.Automation.VerboseRecord] })
+            Messages = @($output | Where-Object -FilterScript { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object -Process { $_.Message })
+        }
+    }
+    function Initialize-BsnTestSessionObject {
+        # A help session as New-BsnHelpSession builds it, without its
+        # worker: a runspace of its own, for the tests that need a session
+        # they control.
+        param([string]$CultureName)
+
+        $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $runspace.Open()
+        $powerShell = [System.Management.Automation.PowerShell]::Create()
+        $powerShell.Runspace = $runspace
+        return [pscustomobject]@{
+            UICulture  = $CultureName
+            Runspace   = $runspace
+            PowerShell = $powerShell
+            Modules    = [System.Collections.Generic.List[object]]::new()
+            XmlCopies  = [System.Collections.Generic.List[object]]::new()
+            Location   = $null
+        }
+    }
+
     function Invoke-BsnTestModuleCleanup {
         # Removes every module this file loaded (AfterAll): the session is
         # left as this file found it, Bsn.Core excepted.
@@ -424,5 +508,242 @@ Describe 'The XML help lookup behind Get-BsnHelp' {
             $fact.HasXmlHelp | Should -BeTrue -Because 'the copy carries the culture folders of the module'
         }
         @($facts | Where-Object -FilterScript { $_.HasCommentHelp }).Count | Should -Be 1 -Because 'the module has the comment-based help, the copy has not'
+    }
+It 'stamps a module folder by its newest file, and says so when the folder or its content is missing' {
+        $empty = Join-Path -Path $TestDrive -ChildPath 'stamp-empty'
+        $full = Join-Path -Path $TestDrive -ChildPath 'stamp-full'
+        $null = New-Item -ItemType Directory -Path $empty, $full -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $full -ChildPath 'first.txt'), 'first')
+
+        $stamps = & (Get-Module -Name 'Bsn.Core') {
+            param($Empty, $Full)
+            Set-StrictMode -Version Latest
+            $missing = Get-BsnHelpModuleStamp -ModuleBase (Join-Path -Path $Empty -ChildPath 'missing')
+            $nothing = Get-BsnHelpModuleStamp -ModuleBase $Empty
+            $first = Get-BsnHelpModuleStamp -ModuleBase $Full
+            [System.IO.File]::WriteAllText((Join-Path -Path $Full -ChildPath 'later.txt'), 'later')
+            [System.IO.File]::SetLastWriteTimeUtc((Join-Path -Path $Full -ChildPath 'later.txt'), [DateTime]::UtcNow.AddMinutes(5))
+            $second = Get-BsnHelpModuleStamp -ModuleBase $Full
+            , @($missing, $nothing, $first, $second)
+        } $empty $full
+
+        $stamps[0] | Should -Be '' -Because 'no folder, no stamp'
+        $stamps[1] | Should -Be '0' -Because 'a folder without files'
+        $stamps[2] | Should -BeLike ('*|' + (Join-Path -Path $full -ChildPath 'first.txt')) -Because 'the newest file, with its time'
+        $stamps[3] | Should -BeLike ('*|' + (Join-Path -Path $full -ChildPath 'later.txt')) -Because 'a newer file gives another stamp'
+    }
+
+    It 'counts a session that holds a copy which was replaced as stale' {
+        # A session keeps the copy it resolved commands to. When the folder
+        # of the module changes, that copy is replaced, and a session still
+        # holding the old one would show the help of files that are gone.
+        $stale = & (Get-Module -Name 'Bsn.Core') {
+            Set-StrictMode -Version Latest
+            $session = [pscustomobject]@{
+                UICulture = 'cy-GB'
+                Modules = [System.Collections.Generic.List[object]]::new()
+                XmlCopies = [System.Collections.Generic.List[object]]::new()
+            }
+            $session.XmlCopies.Add([pscustomobject]@{ Copy = [pscustomobject]@{ Key = 'a copy that was replaced' }; Imported = $true })
+            Test-BsnHelpSessionStale -Session $session -Modules @()
+        }
+        $stale | Should -BeTrue
+    }
+
+It 'does not try a copy again in a session that could not load it' {
+        # A broken copy must not cost an import attempt on every lookup in
+        # the session that saw it fail. The verbose message of the failed
+        # load is the witness: nothing else is left behind by one.
+        $fake = Register-BsnTestFakeCopy -Name 'BsnNotRetried'
+        $session = Initialize-BsnTestSessionObject -CultureName 'cy-GB'
+        try {
+            $session.XmlCopies.Add([pscustomobject]@{ Copy = $fake.Copy; Imported = $false })
+            $output = Invoke-BsnTestXmlCopy -Session $session -Fact $fake.Fact -ResolvesTo ''
+
+            $output.Result.Count | Should -Be 0
+            $output.Messages | Should -BeNullOrEmpty -Because 'no import was attempted: the session remembers that the copy could not be loaded'
+        }
+        finally {
+            $session.PowerShell.Dispose()
+            $session.Runspace.Dispose()
+            Unregister-BsnTestFakeCopy -Fake $fake
+        }
+    }
+
+    It 'tries to load a copy in a session that has not seen it, remembers a failure, and answers with nothing' {
+        # The copy file of the fake does not exist: the session has to try,
+        # and the lookup goes on without the copy.
+        $fake = Register-BsnTestFakeCopy -Name 'BsnUnloaded'
+        $session = Initialize-BsnTestSessionObject -CultureName 'cy-GB'
+        try {
+            $first = Invoke-BsnTestXmlCopy -Session $session -Fact $fake.Fact -ResolvesTo 'another module'
+            $first.Result.Count | Should -Be 0
+            @($first.Messages | Where-Object -FilterScript { $_ -like '*could not be loaded*' }).Count | Should -Be 1
+            $session.XmlCopies.Count | Should -Be 1
+            $session.XmlCopies[0].Imported | Should -BeFalse -Because 'the failure is what the session remembers'
+
+            $second = Invoke-BsnTestXmlCopy -Session $session -Fact $fake.Fact -ResolvesTo 'another module'
+            $second.Result.Count | Should -Be 0
+            $second.Messages | Should -BeNullOrEmpty -Because 'not tried again in this session'
+            $session.XmlCopies.Count | Should -Be 1 -Because 'one record, not one per lookup'
+        }
+        finally {
+            $session.PowerShell.Dispose()
+            $session.Runspace.Dispose()
+            Unregister-BsnTestFakeCopy -Fake $fake
+        }
+    }
+
+    It 'records a copy the session resolves the name to already, without loading it again' {
+        $fake = Register-BsnTestFakeCopy -Name 'BsnResolved'
+        $session = Initialize-BsnTestSessionObject -CultureName 'cy-GB'
+        try {
+            $output = Invoke-BsnTestXmlCopy -Session $session -Fact $fake.Fact -ResolvesTo $fake.Copy.Path
+
+            $output.Result.Count | Should -Be 1
+            [object]::ReferenceEquals($output.Result[0], $fake.Copy) | Should -BeTrue -Because 'the copy the session uses'
+            $output.Messages | Should -BeNullOrEmpty -Because 'nothing to load: the copy is what the name resolves to'
+            $session.XmlCopies.Count | Should -Be 1
+            $session.XmlCopies[0].Imported | Should -BeTrue
+        }
+        finally {
+            $session.PowerShell.Dispose()
+            $session.Runspace.Dispose()
+            Unregister-BsnTestFakeCopy -Fake $fake
+        }
+    }
+
+    It 'keeps the other copies when one copy goes, and forgets that one' {
+        # Removing a copy takes that copy out of the module's list - only
+        # that one. The copies are told apart by object.
+        $kept = Register-BsnTestFakeCopy -Name 'BsnKept'
+        $gone = Register-BsnTestFakeCopy -Name 'BsnGone'
+        try {
+            $after = & (Get-Module -Name 'Bsn.Core') {
+                param($Copy, $Kept)
+                Set-StrictMode -Version Latest
+                Remove-BsnHelpXmlCopy -Copy $Copy
+                $held = @($script:XmlCopies)
+                # not held anymore: removing it again is nothing
+                Remove-BsnHelpXmlCopy -Copy $Copy
+                , @(@($held | Where-Object -FilterScript { [object]::ReferenceEquals($_, $Copy) }).Count, @($held | Where-Object -FilterScript { [object]::ReferenceEquals($_, $Kept) }).Count)
+            } $gone.Copy $kept.Copy
+            $after[0] | Should -Be 0 -Because 'the copy is gone from the list'
+            $after[1] | Should -Be 1 -Because 'the other copy stays'
+        }
+        finally {
+            Unregister-BsnTestFakeCopy -Fake $kept
+            Unregister-BsnTestFakeCopy -Fake $gone
+        }
+    }
+
+    It 'leaves nothing behind when the copy of a module fails' {
+        # A module folder that cannot be copied makes New-BsnHelpXmlCopy
+        # throw; the folder it started in the temp folder goes with that.
+        $pattern = 'Bsn.Core-HelpCopy-{0}-*' -f $PID
+        $before = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter $pattern).Count
+
+        {
+            & (Get-Module -Name 'Bsn.Core') {
+                param($Missing)
+                Set-StrictMode -Version Latest
+                # Errors of the cmdlets are terminating here, as they are
+                # for a module that cannot read its own folder.
+                $previousPreference = $ErrorActionPreference
+                try {
+                    $ErrorActionPreference = 'Stop'
+                    New-BsnHelpXmlCopy -ModuleName 'BsnMissing' -ModuleBase $Missing -RootModulePath (Join-Path -Path $Missing -ChildPath 'BsnMissing.psm1')
+                }
+                finally {
+                    $ErrorActionPreference = $previousPreference
+                }
+            } (Join-Path -Path $TestDrive -ChildPath 'no-such-module')
+        } | Should -Throw
+
+        $after = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter $pattern).Count
+        $after | Should -Be $before -Because 'the folder of the failed copy is removed'
+    }
+
+    It 'gives a folder it cannot remove up without reporting it, and removes it on a later call' {
+        # A file that was just written can be open for a moment elsewhere
+        # (an antivirus scan, the indexer): the removal is retried, and
+        # what stays after the attempts is left to the operating system.
+        $folder = Join-Path -Path (Join-Path -Path $TestDrive -ChildPath 'copy-root') -ChildPath 'Bsn.Fake'
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        $held = Join-Path -Path $folder -ChildPath 'held.txt'
+        [System.IO.File]::WriteAllText($held, 'held')
+        [System.IO.File]::WriteAllText((Join-Path -Path $folder -ChildPath 'free.txt'), 'free')
+
+        # Windows refuses to delete a file that is open without sharing;
+        # Linux and macOS delete it anyway.
+        $windows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
+        $handle = $null
+        if ($windows) {
+            $handle = [System.IO.File]::Open($held, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+        }
+        try {
+            & (Get-Module -Name 'Bsn.Core') { param($Path) Remove-BsnHelpCopyDirectory -Path $Path } $folder
+            if ($windows) {
+                Test-Path -LiteralPath $held | Should -BeTrue -Because 'the open file stays, and the folder with it'
+                Test-Path -LiteralPath (Join-Path -Path $folder -ChildPath 'free.txt') | Should -BeFalse -Because 'what could be removed was'
+            }
+        }
+        finally {
+            if ($handle) { $handle.Dispose() }
+        }
+
+        if ($windows) {
+            & (Get-Module -Name 'Bsn.Core') { param($Path) Remove-BsnHelpCopyDirectory -Path $Path } $folder
+        }
+        Test-Path -LiteralPath $folder | Should -BeFalse -Because 'a later call removes what was left'
+    }
+
+    It 'throws a broken session away with a terminating error during the XML lookup as well, and works again after that' {
+        $culture = [System.Globalization.CultureInfo]::GetCultureInfo('cy-GB')
+        $null = Get-BsnHelp -Name 'Suspend-Computer' -UICulture $culture
+        (& (Get-Module -Name 'Bsn.Core') { $script:HelpSessions['cy-GB'] }).Runspace.Close()
+
+        # The step that asks the session for the modules of the command is
+        # the first call into the session.
+        $caught = { Get-BsnHelp -Name 'Suspend-Computer' -UICulture $culture } | Should -Throw -ErrorId 'BsnHelpSessionFailed*' -PassThru
+        $caught.Exception.Message | Should -BeLike "*failed while looking for the module of 'Suspend-Computer'*"
+        (& (Get-Module -Name 'Bsn.Core') { $script:HelpSessions['cy-GB'] }) | Should -BeNullOrEmpty -Because 'the session is discarded, not kept failing'
+
+        # A name with a wildcard takes no XML lookup: there the help lookup
+        # itself is the first call into the session.
+        $null = Get-BsnHelp -Name 'Suspend-Computer' -UICulture $culture
+        (& (Get-Module -Name 'Bsn.Core') { $script:HelpSessions['cy-GB'] }).Runspace.Close()
+        $caught = { Get-BsnHelp -Name 'Suspend-*' -UICulture $culture } | Should -Throw -ErrorId 'BsnHelpSessionFailed*' -PassThru
+        $caught.Exception.Message | Should -BeLike "*failed while looking up help for 'Suspend-*'*"
+        (& (Get-Module -Name 'Bsn.Core') { $script:HelpSessions['cy-GB'] }) | Should -BeNullOrEmpty
+
+        (Get-BsnHelp -Name 'Suspend-Computer' -UICulture $culture).Synopsis | Should -Be $script:EnglishSynopsis -Because 'cy-GB has no help of its own: the engine falls back to en-US'
+    }
+
+    It 'throws a session away whose worker is missing, with a terminating error that names the command' {
+        # A session built without the worker module (one a test made, or a
+        # session whose worker file disappeared): the first call into it
+        # for the modules of the command fails, and the session is closed.
+        function Invoke-BsnTestLookup {
+            # The private lookup, with the $PSCmdlet of a command that is
+            # running - as Get-BsnHelp calls it.
+            [CmdletBinding()]
+            param($Session, $Culture)
+
+            & (Get-Module -Name 'Bsn.Core') {
+                param($Cmdlet, $Session, $Culture)
+                # A core cmdlet resolves in the bare runspace without
+                # loading a module: the step that fails is the one that
+                # asks the worker, which the session does not have.
+                Invoke-BsnHelpLookup -Cmdlet $Cmdlet -UICulture $Culture -Arguments @{ Name = 'Get-Date' } -Session $Session -PreferXmlHelp
+            } $PSCmdlet $Session $Culture
+        }
+        $culture = [System.Globalization.CultureInfo]::GetCultureInfo('br-FR')
+        $session = Initialize-BsnTestSessionObject -CultureName 'br-FR'
+
+        $caught = { Invoke-BsnTestLookup -Session $session -Culture $culture } | Should -Throw -ErrorId 'BsnHelpSessionFailed*' -PassThru
+        $caught.Exception.Message | Should -BeLike "*failed while looking for the module of 'Get-Date'*"
+        $session.Runspace.RunspaceStateInfo.State | Should -Be 'Closed' -Because 'the function closed the session it threw away'
+        (& (Get-Module -Name 'Bsn.Core') { $script:HelpSessions['br-FR'] }) | Should -BeNullOrEmpty
     }
 }

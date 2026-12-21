@@ -51,10 +51,16 @@ function Test-BsnHelpSessionStale {
     # changed (Import-BsnHelpXmlCopy), so the session would show the help
     # of files that are gone. Sessions that tests build by hand may not
     # know of copies.
+    #
+    # A copy is recognized by reference, plain: [object]::ReferenceEquals
+    # on the objects themselves. Not through .PSObject.BaseObject - for a
+    # [pscustomobject] that answers the same for two different objects
+    # (measured on both editions), which made every copy look like every
+    # other one.
     $sessionCopies = $Session.PSObject.Properties['XmlCopies']
     if ($sessionCopies) {
         foreach ($sessionCopy in $sessionCopies.Value) {
-            $current = @($script:XmlCopies | Where-Object -FilterScript { [object]::ReferenceEquals($_.PSObject.BaseObject, $sessionCopy.Copy.PSObject.BaseObject) })
+            $current = @($script:XmlCopies | Where-Object -FilterScript { [object]::ReferenceEquals($_, $sessionCopy.Copy) })
             if ($current.Count -eq 0) {
                 return $true
             }

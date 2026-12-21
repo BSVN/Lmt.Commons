@@ -555,6 +555,23 @@ before:
     next copy made removes the copies of processes no longer running.
   - `$script:XmlCopies` is an array, not a generic list: the module loader
     has to run in ConstrainedLanguage, which forbids creating one.
+  - A copy is told from another by plain reference, `[object]::ReferenceEquals`
+    on the objects. NOT through `.PSObject.BaseObject`: for a
+    `[pscustomobject]` that answers the same for two different objects
+    (measured on both editions), which made every copy look like every
+    other one - the stale check never fired, "tried in this session"
+    matched any record, and removing one copy dropped them all. It worked
+    in the real flows only because a re-imported module rebuilt the
+    sessions for another reason; a test with a real copy next to a fake
+    one showed it.
+  - Pester's coverage cannot see the help sessions. The worker's
+    functions therefore need in-process tests that import the worker by
+    path (`Invoke-BsnHelpQuery.Tests.ps1`,
+    `Get-BsnHelpCommandModule.Tests.ps1`): Codecov's patch figure showed
+    the second worker function at 4 % while every lookup exercised it.
+    A fresh `PowerShell` object reports one command whatever was added,
+    so "was an import attempted" is read from the function's verbose
+    message.
   - A test file leaves the session as it found it. An imported instance
     of a module comes before the module path: `Update-Help` in a later
     test file updated it instead of that test's module copy (its helper
@@ -694,6 +711,11 @@ before:
   help instead, with an empty HelpUri. Each module's guard tests (the
   HelpUri and the Synopsis of every public command) catch this; so does a
   search for dot-word lines in the help blocks that are not keywords.
+  A comment line WITH TEXT directly above a function's `<# .SYNOPSIS #>`
+  block hides the help as well, on both editions (measured): the parser
+  takes the whole run of comments before the function as the block, and
+  only a block comment that starts with a help keyword counts. A bare
+  `#` line or a blank line does no harm; text above the block does.
 
 ## CI / publishing
 

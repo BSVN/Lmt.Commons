@@ -53,13 +53,16 @@ function Remove-BsnHelpXmlCopy {
     )
 
     if ($Copy) {
-        $held = @($script:XmlCopies | Where-Object -FilterScript { [object]::ReferenceEquals($_.PSObject.BaseObject, $Copy.PSObject.BaseObject) })
+        # By plain reference: .PSObject.BaseObject of a [pscustomobject] is
+        # no identity (it answers the same for two different objects, on
+        # both editions).
+        $held = @($script:XmlCopies | Where-Object -FilterScript { [object]::ReferenceEquals($_, $Copy) })
         if ($held.Count -eq 0) {
             return
         }
 
         Remove-BsnHelpCopyDirectory -Path $Copy.Root
-        $script:XmlCopies = @($script:XmlCopies | Where-Object -FilterScript { -not ([object]::ReferenceEquals($_.PSObject.BaseObject, $Copy.PSObject.BaseObject)) })
+        $script:XmlCopies = @($script:XmlCopies | Where-Object -FilterScript { -not ([object]::ReferenceEquals($_, $Copy)) })
         return
     }
 
