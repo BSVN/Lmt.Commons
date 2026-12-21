@@ -1,0 +1,36 @@
+{
+  "en-US": {
+    "Sections": {
+      "Syntax": "Syntax",
+      "Parameters": "Parameters",
+      "Examples": "Examples",
+      "Usage": "Usage",
+      "Outputs": "Outputs",
+      "Notes": "Notes",
+      "SeeAlso": "See also"
+    },
+    "Example": "Example",
+    "Online": "Online version:",
+    "ParameterDescriptions": {
+      "WhatIf": "Shows what would happen if the cmdlet runs. The cmdlet is not run.",
+      "Confirm": "Prompts you for confirmation before running the cmdlet."
+    }
+  },
+  "fa-IR": {
+    "Sections": {
+      "Syntax": "نحو",
+      "Parameters": "پارامترها",
+      "Examples": "مثال‌ها",
+      "Usage": "نحوهٔ استفاده",
+      "Outputs": "خروجی‌ها",
+      "Notes": "نکات",
+      "SeeAlso": "همچنین ببینید"
+    },
+    "Example": "مثال",
+    "Online": "نسخهٔ آنلاین:",
+    "ParameterDescriptions": {
+      "WhatIf": "نشان می‌دهد اگر cmdlet اجرا شود چه اتفاقی می‌افتد. cmdlet اجرا نمی‌شود.",
+      "Confirm": "پیش از اجرای cmdlet تأیید می‌خواهد."
+    }
+  }
+}

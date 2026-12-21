@@ -49,20 +49,24 @@ Install-Module -Name Bsn.SystemManagement -Repository BsnGitHub
 ## Help in Persian
 
 The help ships in two cultures, English (`en-US`) and Persian (`fa-IR`).
-Every module carries its `about_` topics in both, and `Bsn.Core` shows the
-Persian ones without changing the culture of the session:
+Every module carries its `about_` topics in both, and the help of its
+commands as XML (MAML) help files built from the Persian cmdlet pages of
+the help site. `Bsn.Core` shows all of it without changing the culture of
+the session:
 
 ```powershell
 Get-BsnHelp about_Bsn.Host -UICulture fa-IR
+Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full
 ```
 
-The Persian cmdlet documentation is on the help site under `/fa-IR/`
-(use the language selector in the page header); the command help itself
-stays English, because comment-based help has a single language.
+Native `Get-Help` is not touched: it keeps giving the comment-based help of
+a command precedence, so it shows the English text. The cmdlet pages
+themselves are on the help site under `/fa-IR/` (use the language selector
+in the page header).
 
-The modules support updatable help: `Update-Help` downloads the about
-topics of a culture from the help site, and `Save-Help` puts them on a
-share for machines without internet access:
+The modules support updatable help: `Update-Help` downloads the help of a
+culture from the help site (the about topics and the command help), and
+`Save-Help` puts it on a share for machines without internet access:
 
 ```powershell
 Update-Help -Module Bsn.SystemManagement -UICulture fa-IR

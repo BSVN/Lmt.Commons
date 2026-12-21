@@ -43,4 +43,8 @@ function Close-BsnHelpSession {
             $sessionToClose.Runspace.Dispose()
         }
     }
+
+    # Every session that could use a help-only copy of a module is gone
+    # with them.
+    Remove-BsnHelpXmlCopy -All
 }

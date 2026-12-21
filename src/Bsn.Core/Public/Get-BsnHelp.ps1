@@ -32,10 +32,23 @@
       directive (see the last example) and has that file in a culture
       folder next to it.
 
-    What it does not affect: comment-based help has exactly one language.
-    A command whose help is written as comments in its script file - which
-    is how the Bsn.* modules document their commands - shows the same
-    text in every culture.
+    What it does not change: comment-based help has exactly one language,
+    and Get-Help gives it precedence over the XML help of a culture
+    folder. A command whose help is written as comments in its script
+    file - which is how the Bsn.* modules document their commands -
+    therefore shows the same text in every culture when you ask Get-Help.
+    Get-BsnHelp gets around that for a command of a module that ships XML
+    help next to the comment-based help: the help session gets a copy of
+    the module without the comment blocks and resolves the command there,
+    so the XML help of the culture is shown. A command documented as
+    comments only shows its comment-based help, in every culture.
+
+    The Bsn.* modules themselves ship their help in a second culture,
+    Persian (fa-IR): their about topics, and the help of their commands as
+    XML (MAML) help files built from the Persian cmdlet pages of the
+    online help site. Get-BsnHelp about_Bsn.Core -UICulture fa-IR shows
+    the one, Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full the
+    other.
 
     The engine falls back the usual way: the requested culture, then its
     parent, then en-US and en. Asking for nl-BE without Dutch (Belgium)
@@ -327,7 +340,13 @@ function Get-BsnHelp {
                 # The objects are collected first and then written one by one:
                 # whether there are any decides between this result and the
                 # lookup below, and that must not show up in the output.
-                $helpObjects = @(Invoke-BsnHelpLookup -Cmdlet $PSCmdlet -UICulture $UICulture -Arguments $request)
+                # A command documented as comments keeps that help in every
+                # culture; when its module ships XML help, the session shows
+                # that instead (-PreferXmlHelp: a copy of the module without
+                # the comments). Without XML help for the command there, the
+                # session says nothing and the lookup below shows the
+                # comment-based help.
+                $helpObjects = @(Invoke-BsnHelpLookup -Cmdlet $PSCmdlet -UICulture $UICulture -Arguments $request -PreferXmlHelp)
                 if ($helpObjects.Count -gt 0) {
                     $found = $true
                     foreach ($helpObject in $helpObjects) {

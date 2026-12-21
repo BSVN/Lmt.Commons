@@ -25,10 +25,11 @@ PowerShell modules themselves is **English only** (`Update-Help` offers
 than one culture, for example modules written in your organization. In the
 examples below, *Contoso* stands for any such module.
 
-The `Bsn.*` modules themselves ship their about topics in a second culture,
-Persian (`fa-IR`): `Get-BsnHelp about_Bsn.Core -UICulture fa-IR`. Their
-command help is comment-based and therefore stays English in every culture;
-its Persian rendering is on the [Persian pages of this site](../fa-IR/index.md).
+The `Bsn.*` modules themselves ship their help in a second culture,
+Persian (`fa-IR`): their about topics, and the help of their commands as
+XML (MAML) help files built from the Persian cmdlet pages of this site.
+`Get-BsnHelp about_Bsn.Core -UICulture fa-IR` shows the one,
+`Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full` the other.
 
 ## What -UICulture affects
 
@@ -39,10 +40,16 @@ its Persian rendering is on the [Persian pages of this site](../fa-IR/index.md).
   `.EXTERNALHELP` comment and that file exists in a culture folder next
   to the script.
 
-What it does not affect: comment-based help has exactly one language. A
+What it does not change: comment-based help has exactly one language, and
+`Get-Help` gives it precedence over the XML help of a culture folder. A
 command whose help is written as comments in its script file - which is
-how the `Bsn.*` modules document their commands - shows the same text in
-every culture.
+how the `Bsn.*` modules document their commands - therefore shows the same
+text in every culture when you ask `Get-Help`. `Get-BsnHelp` gets around
+that for a command of a module that ships XML help next to the
+comment-based help: the help session gets a copy of the module without the
+comment blocks and resolves the command there, so the XML help of the
+culture is shown. A command documented as comments only shows its
+comment-based help, in every culture.
 
 The engine falls back the usual way: the requested culture, then its
 parent, then `en-US` and `en`. Asking for `nl-BE` without Dutch (Belgium)

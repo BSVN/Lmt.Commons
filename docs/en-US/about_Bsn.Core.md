@@ -37,10 +37,11 @@ PowerShell modules themselves is English only (`Update-Help` offers
 than one culture, for example modules written in your organization. In
 the example above, *Contoso* stands for any such module.
 
-The `Bsn.*` modules themselves ship their about topics in a second culture,
-Persian (`fa-IR`): `Get-BsnHelp about_Bsn.Core -UICulture fa-IR`. Their
-command help is comment-based and therefore stays English in every culture;
-its Persian rendering is on the [Persian pages of this site](../fa-IR/index.md).
+The `Bsn.*` modules themselves ship their help in a second culture,
+Persian (`fa-IR`): their about topics, and the help of their commands as
+XML (MAML) help files built from the Persian cmdlet pages of this site.
+`Get-BsnHelp about_Bsn.Core -UICulture fa-IR` shows the one,
+`Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full` the other.
 
 ## What -UICulture affects
 
@@ -56,9 +57,15 @@ culture without help returns the English content.
   `.EXTERNALHELP` comment and that file exists in a culture folder next to
   the script.
 
-Comment-based help has one language. A command whose help is written as
-comments in its script file, as it is in the `Bsn.*` modules, shows the
-same text in every culture.
+Comment-based help has one language, and `Get-Help` gives it precedence
+over the XML help of a culture folder. A command whose help is written as
+comments in its script file, as it is in the `Bsn.*` modules, therefore
+shows the same text in every culture when you ask `Get-Help`. `Get-BsnHelp`
+gets around that for a command of a module that ships XML help next to the
+comment-based help: the help session gets a copy of the module without the
+comment blocks and resolves the command there, so the XML help of the
+culture is shown. A command documented as comments only shows its
+comment-based help, in every culture.
 
 ## How it works
 
@@ -78,6 +85,13 @@ the language of your session. The help sessions are closed when
   picked up after an `Import-Module -Force`.
 - A name the help session cannot see at all, such as a function that
   exists only in your session, is looked up in your session.
+- A command of a module that ships its help as XML (MAML) files in culture
+  folders next to its comment-based help, as the `Bsn.*` modules do, is
+  resolved in the help session against a copy of the module without the
+  comment blocks: `Get-Help` gives comment-based help precedence, and only
+  the copy lets the XML help of the culture through. The copy is made in
+  the temp folder, one per module for every culture, and goes when
+  `Bsn.Core` is removed.
 
 `$PSDefaultParameterValues` can give `Get-BsnHelp` a default language:
 
@@ -90,6 +104,7 @@ $PSDefaultParameterValues['Get-BsnHelp:UICulture'] = 'nl-NL'
 `Get-BsnHelp` completes its name argument like `Get-Help` does: commands,
 script files and about topics. `-Category` completes to the help
 categories of the PowerShell version in use.
+
 ## Restricted language modes
 
 In a restricted language mode (`ConstrainedLanguage`, which a system-wide

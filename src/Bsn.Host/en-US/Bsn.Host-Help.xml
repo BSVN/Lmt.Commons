@@ -1,0 +1,2670 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<helpItems schema="maml" xmlns="http://schemas.microsoft.com/maml/2004/10">
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>ConvertTo-BsnAuditRecord</command:name>
+      <command:verb>ConvertTo</command:verb>
+      <command:noun>BsnAuditRecord</command:noun>
+      <maml:description>
+        <maml:para>Converts an asciicast (.cast) recording into canonical audit records - the machine-readable index of the recorded evidence (issue #21).</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>One recording, several consumers - deliberate layering, no parallel parsers:</maml:para>
+      <maml:para>- .cast file - Consumer: bit-exact evidence, replayable</maml:para>
+      <maml:para>- Show-InteractiveTranscript player - Consumer: humans, interactive replay</maml:para>
+      <maml:para>- Start-Transcript-style .txt (ConvertTo-BsnTranscript) - Consumer: humans / auditors</maml:para>
+      <maml:para>- Canonical audit records (this cmdlet) - Consumer: machines / SIEM - index and alerting</maml:para>
+      <maml:para>Design principle: the log is the index, the cast is the evidence. Every record carries cast_sha256 + event_index + offset_ms, so any SIEM hit can be replayed bit-exact from the cast.</maml:para>
+      <maml:para>Canonical record (schema bsn.audit/1)</maml:para>
+      <maml:para>{
+  &quot;schema&quot;: &quot;bsn.audit/1&quot;,
+  &quot;time&quot;: &quot;2026-11-08T14:23:01.123456Z&quot;,
+  &quot;event&quot;: { &quot;kind&quot;: &quot;session_activity&quot;, &quot;type&quot;: &quot;session_input&quot;, &quot;outcome&quot;: &quot;success&quot; },
+  &quot;severity&quot;: &quot;info&quot;,
+  &quot;session&quot;: { &quot;id&quot;: &quot;bsn-1a2b3c4d5e6f&quot;, &quot;recorded_by&quot;: &quot;bsn.host 0.3.0&quot;,
+               &quot;host&quot;: &quot;ws01&quot;, &quot;user&quot;: &quot;jdoe&quot;, &quot;shell&quot;: &quot;pwsh&quot;,
+               &quot;command&quot;: &quot;pwsh -NoProfile&quot;, &quot;origin&quot;: &quot;local&quot; },
+  &quot;position&quot;: { &quot;offset_ms&quot;: 8123, &quot;event_index&quot;: 412, &quot;stream&quot;: &quot;input&quot; },
+  &quot;input&quot;: { &quot;text&quot;: &quot;ls -la\r&quot;, &quot;masked&quot;: true },
+  &quot;evidence&quot;: { &quot;cast_path&quot;: &quot;audit/session01.cast&quot;, &quot;cast_sha256&quot;: &quot;9f86d0...&quot;,
+                &quot;cast_bytes&quot;: 1048576, &quot;transcript_sha256&quot;: null }
+}</maml:para>
+      <maml:para>- time - RFC 3339 UTC with fractional seconds: cast header timestamp plus the event&apos;s relative offset (casts store relative times only).</maml:para>
+      <maml:para>- severity - notice (session_open/session_close/session_marker /session_summary), info (input/output), debug (resize); mapped to RFC 5424 PRI values by the syslog exporter.</maml:para>
+      <maml:para>- session - shell and command come from the cast header; host and user are blank for ecosystem casts unless supplied via -ComputerName/-UserName - recordings made by Start-InteractiveTranscript carry them in the header&apos;s capture-time bsn metadata block, which fills the session context automatically (along with id from the recorded GUID session id and recorded_by from the recording module version). Explicit parameters still override the block.</maml:para>
+      <maml:para>- input - opt-in (-IncludeInput); masked by the heuristic (password=***) by default, -NoMaskSecrets disables it. The heuristic is never a guarantee - secrets typed at hidden prompts are undetectable.</maml:para>
+      <maml:para>- output - opt-in (-IncludeOutput); ANSI-stripped, carriage-return-overtype-resolved, capped by -OutputSizeCap (default 512) and flagged when truncated.</maml:para>
+      <maml:para>- evidence - transcript_sha256 is embedded when -TranscriptPath points at the readable rendering of the same cast, tying the SIEM hit to the machine-readable record, the bit-exact replay and the human-readable txt.</maml:para>
+      <maml:para>Event taxonomy</maml:para>
+      <maml:para>- session_open - Source in cast: header; Severity: notice</maml:para>
+      <maml:para>- session_input - Source in cast: i events (-IncludeInput); Severity: info</maml:para>
+      <maml:para>- session_output - Source in cast: o events (-IncludeOutput); Severity: info</maml:para>
+      <maml:para>- session_resize - Source in cast: r events; Severity: debug</maml:para>
+      <maml:para>- session_marker - Source in cast: m events; Severity: notice</maml:para>
+      <maml:para>- session_close - Source in cast: end of timeline; Severity: notice</maml:para>
+      <maml:para>- session_summary - Source in cast: derived counts - always emitted; Severity: notice</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>ConvertTo-BsnAuditRecord</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 or v3 (.cast) file to convert. Accepts pipeline input (also by the FullName property).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ComputerName</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session host field. Blank by default: casts do not record the machine they were captured on - recordings made by Start-InteractiveTranscript carry it in the header&apos;s capture-time bsn metadata block, which this converter reads automatically.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeInput</maml:name>
+          <maml:description>
+            <maml:para>Emits session_input records from recorded keystroke (&apos;i&apos;) events. Off by default: input contains everything typed, including secrets.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeOutput</maml:name>
+          <maml:description>
+            <maml:para>Emits session_output records from output (&apos;o&apos;) events. Off by default (too noisy for SIEMs); emitted text is ANSI-stripped and carriage-return overtype-resolved, capped by -OutputSizeCap.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>NoMaskSecrets</maml:name>
+          <maml:description>
+            <maml:para>Disables the -MaskSecrets heuristic on input records. The heuristic replaces values after key-like words (password=..., token: ..., api key ...) with &apos;***&apos; and is applied by default; it is never a guarantee - secrets typed at hidden prompts are undetectable.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Origin</maml:name>
+          <maml:description>
+            <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutputSizeCap</maml:name>
+          <maml:description>
+            <maml:para>Maximum characters of output text per session_output record (default 512); longer extracts are truncated and flagged.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SessionId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session id. Derived from the cast hash when omitted.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>TranscriptPath</maml:name>
+          <maml:description>
+            <maml:para>A transcript file rendered from the same cast (ConvertTo-BsnTranscript or Export-BsnAuditLog -Target Transcript). Its SHA-256 is embedded in every record&apos;s evidence block as transcript_sha256.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UserName</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session user field. Recordings made by Start-InteractiveTranscript carry the user in the header&apos;s capture-time bsn metadata block, which this converter reads automatically.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>ComputerName</maml:name>
+        <maml:description>
+          <maml:para>Overrides the session host field. Blank by default: casts do not record the machine they were captured on - recordings made by Start-InteractiveTranscript carry it in the header&apos;s capture-time bsn metadata block, which this converter reads automatically.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>IncludeInput</maml:name>
+        <maml:description>
+          <maml:para>Emits session_input records from recorded keystroke (&apos;i&apos;) events. Off by default: input contains everything typed, including secrets.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>IncludeOutput</maml:name>
+        <maml:description>
+          <maml:para>Emits session_output records from output (&apos;o&apos;) events. Off by default (too noisy for SIEMs); emitted text is ANSI-stripped and carriage-return overtype-resolved, capped by -OutputSizeCap.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>NoMaskSecrets</maml:name>
+        <maml:description>
+          <maml:para>Disables the -MaskSecrets heuristic on input records. The heuristic replaces values after key-like words (password=..., token: ..., api key ...) with &apos;***&apos; and is applied by default; it is never a guarantee - secrets typed at hidden prompts are undetectable.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Origin</maml:name>
+        <maml:description>
+          <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>OutputSizeCap</maml:name>
+        <maml:description>
+          <maml:para>Maximum characters of output text per session_output record (default 512); longer extracts are truncated and flagged.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The asciicast v2 or v3 (.cast) file to convert. Accepts pipeline input (also by the FullName property).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>SessionId</maml:name>
+        <maml:description>
+          <maml:para>Overrides the session id. Derived from the cast hash when omitted.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>TranscriptPath</maml:name>
+        <maml:description>
+          <maml:para>A transcript file rendered from the same cast (ConvertTo-BsnTranscript or Export-BsnAuditLog -Target Transcript). Its SHA-256 is embedded in every record&apos;s evidence block as transcript_sha256.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>UserName</maml:name>
+        <maml:description>
+          <maml:para>Overrides the session user field. Recordings made by Start-InteractiveTranscript carry the user in the header&apos;s capture-time bsn metadata block, which this converter reads automatically.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues />
+    <command:examples>
+      <command:example>
+        <maml:title>Example 1</maml:title>
+        <dev:code>ConvertTo-BsnAuditRecord session01.cast                              # open, resize, marker, close, summary
+ConvertTo-BsnAuditRecord session01.cast -IncludeInput                # + masked typed-input records
+ConvertTo-BsnAuditRecord session01.cast -IncludeOutput               # + capped, ANSI-stripped output records
+ConvertTo-BsnAuditRecord session01.cast | ConvertTo-Json             # pipe-friendly</dev:code>
+        <dev:remarks>
+          <maml:para>The conversion is pure: it reuses the shared Get-BsnCastTimeline parser (no console replay, no network) and emits JSON-serializable PSCustomObject records with stable property order.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online version:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/ConvertTo-BsnAuditRecord.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Export-BsnAuditLog - NDJSON / syslog (RFC 5424) / Splunk HEC / transcript targets</maml:linkText>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>ConvertTo-BsnTranscript - the readable rendering of the same evidence</maml:linkText>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Start-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Start-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>ConvertTo-BsnTranscript</command:name>
+      <command:verb>ConvertTo</command:verb>
+      <command:noun>BsnTranscript</command:noun>
+      <maml:description>
+        <maml:para>Converts an asciicast (.cast) recording into a Start-Transcript-style plain-text transcript: the readable, auditor-facing rendering of the recorded evidence (issue #22).</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>One recording, several consumers - deliberate layering, no parallel parsers:</maml:para>
+      <maml:para>- .cast file - Consumer: bit-exact evidence, replayable</maml:para>
+      <maml:para>- Show-InteractiveTranscript player - Consumer: humans, interactive replay</maml:para>
+      <maml:para>- Start-Transcript-style .txt (this cmdlet) - Consumer: humans / auditors - readable rendering of the evidence</maml:para>
+      <maml:para>Header modes</maml:para>
+      <maml:para>-HeaderMode Standard (default) mimics the Start-Transcript frame. The engine-derived fields are not part of the asciicast format. Recordings made by Start-InteractiveTranscript carry most of them (Username, Machine, Process ID, PSVersion, PSEdition) in the cast header&apos;s capture-time bsn block, and the converter fills those fields from it automatically; for other casts they are written blank - real transcripts emit blank fields too. RunAs User is always blank unless -RunAsUser is supplied. Any of these fields can be overridden with its parameter (-UserName, -RunAsUser, -ComputerName, -ProcessId, -PSVersion, -Edition). Host Application is derived from the cast header (command, else env.SHELL) and can be overridden.</maml:para>
+      <maml:para>**********************
+PowerShell transcript start
+Start time: 20261108142301
+Username:
+RunAs User:
+Machine:
+Host Application: pwsh
+Process ID:
+PSVersion:
+PSEdition:
+**********************
+Transcript started, output file is session01.txt
+
+&lt;session output: echoed commands interleaved with result text&gt;
+
+**********************
+PowerShell transcript end
+End time: 20261108142345
+**********************</maml:para>
+      <maml:para>-HeaderMode Bsn adds the audit frame around the same transcript:</maml:para>
+      <maml:para>Session Id: bsn-1a2b3c4d5e6f
+Recorded By: Bsn.Host 0.2.4
+Terminal Size: 100x40
+Cast File: C:\audit\session01.cast
+Cast SHA256: 4c9feab0...          &lt;- proves which cast the text was rendered from
+Exit Code: 0                      &lt;- v3 recordings only</maml:para>
+      <maml:para>The session id is the recorded one (from the cast header&apos;s capture-time bsn block) when present, else a deterministic value derived from the cast hash (bsn- plus its first twelve hex characters); -SessionId overrides it.</maml:para>
+      <maml:para>Rendering fidelity</maml:para>
+      <maml:para>-RenderMode Strip (default) concatenates the output (o) events in timeline order, strips CSI/OSC/VT escape sequences and resolves carriage-return overtype and backspace: progress bars collapse to their final frame (with the residue of longer previous lines left in place, exactly like a real terminal). Line-oriented shell sessions convert cleanly because ConPTY/PTY echo puts the typed input into the output stream - exactly what Start-Transcript captures.</maml:para>
+      <maml:para>Documented limitation: full-screen TUI applications (vim, htop, the OpenCode TUI) redraw the screen with cursor addressing and produce columnar residue in the Strip tier. The cast remains the exact evidence and replays with Show-InteractiveTranscript; a full VT emulation tier may follow in a later release.</maml:para>
+      <maml:para>-AnnotateCommands inserts recorded keystroke (i) events as &gt; typed-text lines at their timeline position - for sessions recorded with -RecordInput where the input was NOT echoed (password prompts, Read-Host -AsSecureString). On echoing sessions commands then appear twice.</maml:para>
+      <maml:para>Encoding and line endings</maml:para>
+      <maml:para>Real Start-Transcript files are UTF-16LE on Windows PowerShell 5.1 and UTF-8 on PowerShell 7. The export standardizes instead: UTF-8 without BOM with CRLF line endings on every edition and OS. -Encoding switches to ASCII, Unicode (UTF-16LE, with BOM), BigEndianUnicode or UTF32.</maml:para>
+      <maml:para>Privacy</maml:para>
+      <maml:para>Echoed input in a recording contains whatever was typed, including secrets at prompts that do not suppress echo; -AnnotateCommands additionally surfaces recorded -RecordInput keystrokes. The transcript inherits that property - handle the txt like the cast itself.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>ConvertTo-BsnTranscript</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 or v3 (.cast) file to convert. Accepts pipeline input (also by the FullName property, so Get-ChildItem output binds directly).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>AnnotateCommands</maml:name>
+          <maml:description>
+            <maml:para>Inserts recorded input (&apos;i&apos;) events into the transcript as &apos;prefix typed-text&apos; lines at their timeline position. Use for sessions recorded with -RecordInput where the input was NOT echoed (password prompts, hidden input); echoed sessions duplicate their commands.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ComputerName</maml:name>
+          <maml:description>
+            <maml:para>Overrides the header Machine field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Edition</maml:name>
+          <maml:description>
+            <maml:para>Overrides the header PSEdition field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Encoding</maml:name>
+          <maml:description>
+            <maml:para>Output encoding: UTF8 (default, without BOM), ASCII, Unicode (UTF-16LE), BigEndianUnicode or UTF32. The Unicode variants carry a BOM; UTF8 deliberately does not. Typed as the BsnTranscriptEncoding enum; the string member names bind as before.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">BsnTranscriptEncoding</command:parameterValue>
+          <dev:type>
+            <maml:name>BsnTranscriptEncoding</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>HeaderMode</maml:name>
+          <maml:description>
+            <maml:para>Standard (default) renders a Start-Transcript-like frame; Bsn adds the audit extension fields (session id, recorded-by, terminal size, cast file, cast SHA-256, exit code). Typed as the BsnTranscriptHeaderMode enum (defined in Bsn.Host.psm1, like the BsnRecordingFormat export enum); the string member names bind as before.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">BsnTranscriptHeaderMode</command:parameterValue>
+          <dev:type>
+            <maml:name>BsnTranscriptHeaderMode</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>HostApplication</maml:name>
+          <maml:description>
+            <maml:para>Overrides the header Host Application field. Derived from the cast header (command, else env.SHELL) when omitted.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutPath</maml:name>
+          <maml:description>
+            <maml:para>Writes the transcript to this file instead of returning it on the pipeline. Accepts one cast at a time (a terminating error stops a pipeline that would overwrite the file repeatedly).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ProcessId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the header Process ID field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>PSVersion</maml:name>
+          <maml:description>
+            <maml:para>Overrides the header PSVersion field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>RenderMode</maml:name>
+          <maml:description>
+            <maml:para>Strip (default) is the line-oriented plain-text rendering described above. A full VT emulation tier (screen-buffer capture) may follow in a later release for TUI-heavy recordings. Typed as the BsnTranscriptRenderMode enum (the enum reserves the value space for that future tier).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">BsnTranscriptRenderMode</command:parameterValue>
+          <dev:type>
+            <maml:name>BsnTranscriptRenderMode</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>RunAsUser</maml:name>
+          <maml:description>
+            <maml:para>Fills the header RunAs User field (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SessionId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the Bsn header session id: the recorded session id from the cast header&apos;s bsn block when present, else a value derived from the cast hash (&apos;bsn-&apos; plus its first twelve hex characters).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UserName</maml:name>
+          <maml:description>
+            <maml:para>Overrides the header Username field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>AnnotateCommands</maml:name>
+        <maml:description>
+          <maml:para>Inserts recorded input (&apos;i&apos;) events into the transcript as &apos;prefix typed-text&apos; lines at their timeline position. Use for sessions recorded with -RecordInput where the input was NOT echoed (password prompts, hidden input); echoed sessions duplicate their commands.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>ComputerName</maml:name>
+        <maml:description>
+          <maml:para>Overrides the header Machine field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Edition</maml:name>
+        <maml:description>
+          <maml:para>Overrides the header PSEdition field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Encoding</maml:name>
+        <maml:description>
+          <maml:para>Output encoding: UTF8 (default, without BOM), ASCII, Unicode (UTF-16LE), BigEndianUnicode or UTF32. The Unicode variants carry a BOM; UTF8 deliberately does not. Typed as the BsnTranscriptEncoding enum; the string member names bind as before.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">BsnTranscriptEncoding</command:parameterValue>
+        <dev:type>
+          <maml:name>BsnTranscriptEncoding</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>HeaderMode</maml:name>
+        <maml:description>
+          <maml:para>Standard (default) renders a Start-Transcript-like frame; Bsn adds the audit extension fields (session id, recorded-by, terminal size, cast file, cast SHA-256, exit code). Typed as the BsnTranscriptHeaderMode enum (defined in Bsn.Host.psm1, like the BsnRecordingFormat export enum); the string member names bind as before.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">BsnTranscriptHeaderMode</command:parameterValue>
+        <dev:type>
+          <maml:name>BsnTranscriptHeaderMode</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>HostApplication</maml:name>
+        <maml:description>
+          <maml:para>Overrides the header Host Application field. Derived from the cast header (command, else env.SHELL) when omitted.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>OutPath</maml:name>
+        <maml:description>
+          <maml:para>Writes the transcript to this file instead of returning it on the pipeline. Accepts one cast at a time (a terminating error stops a pipeline that would overwrite the file repeatedly).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The asciicast v2 or v3 (.cast) file to convert. Accepts pipeline input (also by the FullName property, so Get-ChildItem output binds directly).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>ProcessId</maml:name>
+        <maml:description>
+          <maml:para>Overrides the header Process ID field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>PSVersion</maml:name>
+        <maml:description>
+          <maml:para>Overrides the header PSVersion field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>RenderMode</maml:name>
+        <maml:description>
+          <maml:para>Strip (default) is the line-oriented plain-text rendering described above. A full VT emulation tier (screen-buffer capture) may follow in a later release for TUI-heavy recordings. Typed as the BsnTranscriptRenderMode enum (the enum reserves the value space for that future tier).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">BsnTranscriptRenderMode</command:parameterValue>
+        <dev:type>
+          <maml:name>BsnTranscriptRenderMode</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>RunAsUser</maml:name>
+        <maml:description>
+          <maml:para>Fills the header RunAs User field (blank by default).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>SessionId</maml:name>
+        <maml:description>
+          <maml:para>Overrides the Bsn header session id: the recorded session id from the cast header&apos;s bsn block when present, else a value derived from the cast hash (&apos;bsn-&apos; plus its first twelve hex characters).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>UserName</maml:name>
+        <maml:description>
+          <maml:para>Overrides the header Username field. Auto-filled from the cast header&apos;s capture-time bsn block when present; blank otherwise.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues />
+    <command:examples>
+      <command:example>
+        <maml:title>Example 1</maml:title>
+        <dev:code>ConvertTo-BsnTranscript session01.cast -OutPath session01.txt     # classic txt file
+ConvertTo-BsnTranscript session01.cast | Set-Content audit01.txt  # pipeline
+Get-ChildItem .\audit -Filter *.cast | ConvertTo-BsnTranscript    # every recording</dev:code>
+        <dev:remarks>
+          <maml:para>The conversion is pure: it reuses the same Get-BsnCastTimeline parser as the player (no console replay, no engine involvement), so a given cast always converts to byte-identical text on Windows PowerShell 5.1 and PowerShell 7, on every operating system.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online version:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/ConvertTo-BsnTranscript.html</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Export-BsnAuditLog</command:name>
+      <command:verb>Export</command:verb>
+      <command:noun>BsnAuditLog</command:noun>
+      <maml:description>
+        <maml:para>Converts an asciicast recording&apos;s audit log (ConvertTo-BsnAuditRecord records) and forwards it to a SIEM-style target (issue #21): local NDJSON, syslog (RFC 5424), Splunk HEC, or the readable audit transcript.</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>Targets</maml:para>
+      <maml:para>NDJSON</maml:para>
+      <maml:para>One canonical JSON record per line, UTF-8 without BOM, LF line endings - the local sink every SIEM ingests.</maml:para>
+      <maml:para>Syslog (RFC 5424)</maml:para>
+      <maml:para>&lt;134&gt;1 2026-11-08T14:23:01.123456Z ws01 bsn.host bsn-1a2b3c4d5e6f BSN_SESSION_INPUT [bsn@32473 session_id=&quot;bsn-...&quot; cast_sha256=&quot;9f86d0...&quot; offset_ms=&quot;8123&quot;] {&quot;schema&quot;:&quot;bsn.audit/1&quot;,...}</maml:para>
+      <maml:para>- PRI = facility * 8 + severity (severity mapping: open/close + markers = notice, input/output = info, resize = debug); facility defaults to Local0 (16), configurable Local0-Local7.</maml:para>
+      <maml:para>- APP-NAME bsn.host, PROCID = session id, MSGID = BSN_&lt;EVENTTYPE&gt;.</maml:para>
+      <maml:para>- Structured data carries the correlation keys; the SD-ID bsn@32473 is a placeholder - register a free IANA Private Enterprise Number and pass your own via -StructuredDataId.</maml:para>
+      <maml:para>- MSG = compact canonical JSON; control bytes are JSON-escaped.</maml:para>
+      <maml:para>- Transports: UDP is the default - one datagram per record, to port 514. -Transport TCP sends the same lines over plain TCP and -Transport TLS over an encrypted stream; TCP/TLS frames use RFC 6587 octet-counting framing. UDP and plain TCP send plaintext without delivery confirmation - point production collectors at TLS.</maml:para>
+      <maml:para>- -Port overrides the port; when omitted it follows the transport: 514 for UDP and TCP, 6514 for TLS.</maml:para>
+      <maml:para>Splunk HEC</maml:para>
+      <maml:para>{&quot;time&quot;:1762609381.123,&quot;host&quot;:&quot;ws01&quot;,&quot;event&quot;:{...},&quot;source&quot;:&quot;bsn.host&quot;,
+ &quot;sourcetype&quot;:&quot;bsn:audit&quot;,&quot;index&quot;:&quot;audit&quot;,
+ &quot;fields&quot;:{&quot;session_id&quot;:&quot;bsn-...&quot;,&quot;event_type&quot;:&quot;session_input&quot;,
+           &quot;severity&quot;:&quot;info&quot;,&quot;cast_sha256&quot;:&quot;9f86d0...&quot;}}</maml:para>
+      <maml:para>- Batched (-BatchSize, default 50 events per request) to /services/collector/event; HTTPS only - the token never travels over plain HTTP and is never logged.</maml:para>
+      <maml:para>- Token from -Token or the BSN_SPLUNK_HEC_TOKEN environment variable; the export fails when neither is set.</maml:para>
+      <maml:para>- -Ack verifies indexed-event delivery via the HEC acknowledgment endpoint (requires ack configured on the Splunk side).</maml:para>
+      <maml:para>- Dotted lowercase sourcetypes (e.g. bsn:audit:session) are the Splunk best practice; fields carries the high-cardinality indexed fields.</maml:para>
+      <maml:para>Transcript</maml:para>
+      <maml:para>The Start-Transcript-style readable rendering with the Bsn audit frame (ConvertTo-BsnTranscript -HeaderMode Bsn semantics) - the human-readable deliverable auditors open directly.</maml:para>
+      <maml:para>Evidence chain</maml:para>
+      <maml:para>Export-BsnAuditLog -Path session01.cast -Target Transcript -OutPath audit01.txt
+Export-BsnAuditLog -Path session01.cast -Target NDJSON -OutPath audit01.ndjson -TranscriptPath audit01.txt</maml:para>
+      <maml:para>With -TranscriptPath, every record&apos;s evidence block carries transcript_sha256 next to cast_sha256: a SIEM hit then resolves to the machine-readable record, the bit-exact cast (replayable with Show-InteractiveTranscript) and the human-readable txt.</maml:para>
+      <maml:para>Privacy</maml:para>
+      <maml:para>- Input records are opt-in (-IncludeInput) - input contains everything typed, including secrets.</maml:para>
+      <maml:para>- Masking heuristic on by default (password=*** style); -NoMaskSecrets disables it. Never a guarantee - secrets typed at hidden prompts are undetectable.</maml:para>
+      <maml:para>- Output records are opt-in (-IncludeOutput), ANSI-stripped and size-capped (-OutputSizeCap, default 512).</maml:para>
+      <maml:para>- Full-fidelity content stays in the cast (the evidence); the log carries only capped, sanitized extracts.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Export-BsnAuditLog</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 or v3 (.cast) file to export. Accepts pipeline input (also by the FullName property).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="1" aliases="none">
+          <maml:name>Target</maml:name>
+          <maml:description>
+            <maml:para>The export target: NDJSON, Syslog, SplunkHec or Transcript.</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ComputerName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session host field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description>
+            <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeInput</maml:name>
+          <maml:description>
+            <maml:para>Emits session_input records from recorded keystrokes (masked by default). Off by default: input contains everything typed.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeOutput</maml:name>
+          <maml:description>
+            <maml:para>Emits size-capped, ANSI-stripped session_output records. Off by default.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>NoMaskSecrets</maml:name>
+          <maml:description>
+            <maml:para>Disables the secret-masking heuristic on input records.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Origin</maml:name>
+          <maml:description>
+            <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutPath</maml:name>
+          <maml:description>
+            <maml:para>NDJSON/Transcript targets: the file to write. Accepts one cast at a time (a terminating error stops a pipeline that would overwrite the file repeatedly).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutputSizeCap</maml:name>
+          <maml:description>
+            <maml:para>Maximum characters of output text per record (default 512).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SessionId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session id carried by every record (derived from the cast hash when omitted).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>TranscriptPath</maml:name>
+          <maml:description>
+            <maml:para>NDJSON/Syslog/SplunkHec targets: a transcript file rendered from the same cast; its SHA-256 is embedded in every record&apos;s evidence block.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UserName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session user field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description>
+            <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Export-BsnAuditLog</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 or v3 (.cast) file to export. Accepts pipeline input (also by the FullName property).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="1" aliases="none">
+          <maml:name>Target</maml:name>
+          <maml:description>
+            <maml:para>The export target: NDJSON, Syslog, SplunkHec or Transcript.</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ComputerName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session host field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description>
+            <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeInput</maml:name>
+          <maml:description>
+            <maml:para>Emits session_input records from recorded keystrokes (masked by default). Off by default: input contains everything typed.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeOutput</maml:name>
+          <maml:description>
+            <maml:para>Emits size-capped, ANSI-stripped session_output records. Off by default.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>NoMaskSecrets</maml:name>
+          <maml:description>
+            <maml:para>Disables the secret-masking heuristic on input records.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Origin</maml:name>
+          <maml:description>
+            <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutPath</maml:name>
+          <maml:description>
+            <maml:para>NDJSON/Transcript targets: the file to write. Accepts one cast at a time (a terminating error stops a pipeline that would overwrite the file repeatedly).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutputSizeCap</maml:name>
+          <maml:description>
+            <maml:para>Maximum characters of output text per record (default 512).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SessionId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session id carried by every record (derived from the cast hash when omitted).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>TranscriptPath</maml:name>
+          <maml:description>
+            <maml:para>NDJSON/Syslog/SplunkHec targets: a transcript file rendered from the same cast; its SHA-256 is embedded in every record&apos;s evidence block.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UserName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session user field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description>
+            <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Export-BsnAuditLog</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 or v3 (.cast) file to export. Accepts pipeline input (also by the FullName property).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="1" aliases="none">
+          <maml:name>Target</maml:name>
+          <maml:description>
+            <maml:para>The export target: NDJSON, Syslog, SplunkHec or Transcript.</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ComputerName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session host field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description>
+            <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Facility</maml:name>
+          <maml:description>
+            <maml:para>Syslog target: RFC 5424 facility, Local0 (default) through Local7 - custom applications conventionally use local0-local7.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeInput</maml:name>
+          <maml:description>
+            <maml:para>Emits session_input records from recorded keystrokes (masked by default). Off by default: input contains everything typed.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeOutput</maml:name>
+          <maml:description>
+            <maml:para>Emits size-capped, ANSI-stripped session_output records. Off by default.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>NoMaskSecrets</maml:name>
+          <maml:description>
+            <maml:para>Disables the secret-masking heuristic on input records.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Origin</maml:name>
+          <maml:description>
+            <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutputSizeCap</maml:name>
+          <maml:description>
+            <maml:para>Maximum characters of output text per record (default 512).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Port</maml:name>
+          <maml:description>
+            <maml:para>Syslog target: the server port. When omitted, the conventional port of the chosen transport applies: 514 for UDP and TCP, 6514 for TLS.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Server</maml:name>
+          <maml:description>
+            <maml:para>Syslog target: the syslog server host name or address.</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SessionId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session id carried by every record (derived from the cast hash when omitted).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>StructuredDataId</maml:name>
+          <maml:description>
+            <maml:para>Syslog target: the private enterprise SD-ID of the structured data block. The default &apos;bsn@32473&apos; is a placeholder - production deployments should register a free IANA Private Enterprise Number and pass their own id.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>TranscriptPath</maml:name>
+          <maml:description>
+            <maml:para>NDJSON/Syslog/SplunkHec targets: a transcript file rendered from the same cast; its SHA-256 is embedded in every record&apos;s evidence block.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Transport</maml:name>
+          <maml:description>
+            <maml:para>Syslog target: UDP (default), TCP or TLS.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UserName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session user field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description>
+            <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Export-BsnAuditLog</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 or v3 (.cast) file to export. Accepts pipeline input (also by the FullName property).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="1" aliases="none">
+          <maml:name>Target</maml:name>
+          <maml:description>
+            <maml:para>The export target: NDJSON, Syslog, SplunkHec or Transcript.</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Ack</maml:name>
+          <maml:description>
+            <maml:para>SplunkHec target: verifies indexed-event delivery via the HEC acknowledgment endpoint (requires ack configured on the Splunk side).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>BatchSize</maml:name>
+          <maml:description>
+            <maml:para>SplunkHec target: events per HTTP request (default 50).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ComputerName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session host field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description>
+            <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeInput</maml:name>
+          <maml:description>
+            <maml:para>Emits session_input records from recorded keystrokes (masked by default). Off by default: input contains everything typed.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IncludeOutput</maml:name>
+          <maml:description>
+            <maml:para>Emits size-capped, ANSI-stripped session_output records. Off by default.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Index</maml:name>
+          <maml:description>
+            <maml:para>SplunkHec target: the destination index (the token&apos;s default index applies when omitted).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>NoMaskSecrets</maml:name>
+          <maml:description>
+            <maml:para>Disables the secret-masking heuristic on input records.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Origin</maml:name>
+          <maml:description>
+            <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>OutputSizeCap</maml:name>
+          <maml:description>
+            <maml:para>Maximum characters of output text per record (default 512).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SessionId</maml:name>
+          <maml:description>
+            <maml:para>Overrides the session id carried by every record (derived from the cast hash when omitted).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Sourcetype</maml:name>
+          <maml:description>
+            <maml:para>SplunkHec target: the sourcetype stamped on every event (default &apos;bsn:audit&apos;).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Token</maml:name>
+          <maml:description>
+            <maml:para>SplunkHec target: the HEC token. Falls back to the BSN_SPLUNK_HEC_TOKEN environment variable; the export fails when neither is set. The token is never logged.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>TranscriptPath</maml:name>
+          <maml:description>
+            <maml:para>NDJSON/Syslog/SplunkHec targets: a transcript file rendered from the same cast; its SHA-256 is embedded in every record&apos;s evidence block.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Uri</maml:name>
+          <maml:description>
+            <maml:para>SplunkHec target: the HEC base URI, HTTPS only.</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UserName</maml:name>
+          <maml:description>
+            <maml:para>Fills the session user field of every record (blank by default).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description>
+            <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Ack</maml:name>
+        <maml:description>
+          <maml:para>SplunkHec target: verifies indexed-event delivery via the HEC acknowledgment endpoint (requires ack configured on the Splunk side).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>BatchSize</maml:name>
+        <maml:description>
+          <maml:para>SplunkHec target: events per HTTP request (default 50).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>ComputerName</maml:name>
+        <maml:description>
+          <maml:para>Fills the session host field of every record (blank by default).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Facility</maml:name>
+        <maml:description>
+          <maml:para>Syslog target: RFC 5424 facility, Local0 (default) through Local7 - custom applications conventionally use local0-local7.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>IncludeInput</maml:name>
+        <maml:description>
+          <maml:para>Emits session_input records from recorded keystrokes (masked by default). Off by default: input contains everything typed.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>IncludeOutput</maml:name>
+        <maml:description>
+          <maml:para>Emits size-capped, ANSI-stripped session_output records. Off by default.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Index</maml:name>
+        <maml:description>
+          <maml:para>SplunkHec target: the destination index (the token&apos;s default index applies when omitted).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>NoMaskSecrets</maml:name>
+        <maml:description>
+          <maml:para>Disables the secret-masking heuristic on input records.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Origin</maml:name>
+        <maml:description>
+          <maml:para>Fills the session origin field (default &apos;local&apos;).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>OutPath</maml:name>
+        <maml:description>
+          <maml:para>NDJSON/Transcript targets: the file to write. Accepts one cast at a time (a terminating error stops a pipeline that would overwrite the file repeatedly).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>OutputSizeCap</maml:name>
+        <maml:description>
+          <maml:para>Maximum characters of output text per record (default 512).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue, ByPropertyName)" position="0" aliases="FullName">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The asciicast v2 or v3 (.cast) file to export. Accepts pipeline input (also by the FullName property).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Port</maml:name>
+        <maml:description>
+          <maml:para>Syslog target: the server port. When omitted, the conventional port of the chosen transport applies: 514 for UDP and TCP, 6514 for TLS.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Server</maml:name>
+        <maml:description>
+          <maml:para>Syslog target: the syslog server host name or address.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>SessionId</maml:name>
+        <maml:description>
+          <maml:para>Overrides the session id carried by every record (derived from the cast hash when omitted).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Sourcetype</maml:name>
+        <maml:description>
+          <maml:para>SplunkHec target: the sourcetype stamped on every event (default &apos;bsn:audit&apos;).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>StructuredDataId</maml:name>
+        <maml:description>
+          <maml:para>Syslog target: the private enterprise SD-ID of the structured data block. The default &apos;bsn@32473&apos; is a placeholder - production deployments should register a free IANA Private Enterprise Number and pass their own id.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="1" aliases="none">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>The export target: NDJSON, Syslog, SplunkHec or Transcript.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Token</maml:name>
+        <maml:description>
+          <maml:para>SplunkHec target: the HEC token. Falls back to the BSN_SPLUNK_HEC_TOKEN environment variable; the export fails when neither is set. The token is never logged.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>TranscriptPath</maml:name>
+        <maml:description>
+          <maml:para>NDJSON/Syslog/SplunkHec targets: a transcript file rendered from the same cast; its SHA-256 is embedded in every record&apos;s evidence block.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Transport</maml:name>
+        <maml:description>
+          <maml:para>Syslog target: UDP (default), TCP or TLS.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Uri</maml:name>
+        <maml:description>
+          <maml:para>SplunkHec target: the HEC base URI, HTTPS only.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>UserName</maml:name>
+        <maml:description>
+          <maml:para>Fills the session user field of every record (blank by default).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues />
+    <command:examples>
+      <command:example>
+        <maml:title>Example 1</maml:title>
+        <dev:code>Export-BsnAuditLog -Path session01.cast -Target NDJSON   -OutPath session01.ndjson
+Export-BsnAuditLog -Path session01.cast -Target Syslog   -Server log.example
+Export-BsnAuditLog -Path session01.cast -Target SplunkHec -Uri https://splunk.example:8088 -Index audit -Sourcetype &apos;bsn:audit:session&apos;
+Export-BsnAuditLog -Path session01.cast -Target Transcript -OutPath audit01.txt</dev:code>
+        <dev:remarks>
+          <maml:para>Supports -WhatIf/-Confirm (an audit export that silently drops events is worse than a loud one; forwarder failures are terminating errors).</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online version:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Export-BsnAuditLog.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>ConvertTo-BsnAuditRecord - the pure record converter</maml:linkText>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>ConvertTo-BsnTranscript - the transcript target&apos;s rendering</maml:linkText>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Start-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Start-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Show-InteractiveTranscript</command:name>
+      <command:verb>Show</command:verb>
+      <command:noun>InteractiveTranscript</command:noun>
+      <maml:description>
+        <maml:para>Plays back an interactive transcript recording in the console.</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>Show-InteractiveTranscript re-emits the output stream of an asciicast v2/v3 (.cast) file - as recorded by Start-InteractiveTranscript or produced by asciinema rec - in the current console, with the original timing. It is the PowerShell-native equivalent of asciinema play, covering view-back scenarios directly inside PowerShell.</maml:para>
+      <maml:para>By default the playback is the raw replay: byte for byte the recorded output with the recorded timing, nothing else written to the console, no key read. Every player feature is an explicit opt-in (issue #19), so CI, redirected standard I/O and piping into another renderer keep working unchanged.</maml:para>
+      <maml:para>The interactive player</maml:para>
+      <maml:para>-Player starts on a start frame that names the file, its duration and the keys, and waits: nothing plays until the first key.</maml:para>
+      <maml:para>- Space, p, Enter - Action: pause / resume. Pausing freezes the playback clock; resuming continues from the same timestamp</maml:para>
+      <maml:para>- Left / Right - Action: seek 5 s back / forward</maml:para>
+      <maml:para>- Down, PageDown / Up, PageUp - Action: seek 30 s back / forward</maml:para>
+      <maml:para>- Home / End - Action: start / end of the time window</maml:para>
+      <maml:para>- + (or =) / - - Action: speed up / slow down one step (0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, ... 100)</maml:para>
+      <maml:para>- r - Action: replay the window from its start</maml:para>
+      <maml:para>- q, Esc, Ctrl+C - Action: quit; the console is restored</maml:para>
+      <maml:para>A cast is a terminal byte stream, not a set of screens, so a seek brings the terminal to the target by writing the output up to it without any wait: seeking forward writes only the output of the skipped time (no re-sleeping for output that is already history); seeking backward clears the screen and replays the output from the start of the window up to the target, so the screen shows what the recording showed then. The playback then continues at the target.</maml:para>
+      <maml:para>The status bar occupies the last rows of the console (separator, progress line, key hints; one row with -Progress alone) in a scroll region of its own: the replayed output never overwrites it, and it never overwrites the output. The progress line shows the state, the clock (elapsed / total of the time window), a bar, the percentage and the current speed; right after a seek it shows the jump instead of the state. The bar is repainted about once a second and on every key, never per output event. Below 60 columns the hints row is dropped, below 40 columns nothing is pinned.</maml:para>
+      <maml:para>Consoles without the player&apos;s requirements</maml:para>
+      <maml:para>- -Player with redirected standard input (CI, a scheduled job, an embedded shell) fails up front with a clear error instead of hanging: run it from an interactive console, or leave -Player out - the time window, -Loop/-LoopCount and -Progress work without key handling.</maml:para>
+      <maml:para>- No status bar possible (standard output redirected, a console without VT processing, less than 40 columns): -Player keeps its keys and reports each state change as a plain line; -Progress prints one summary line after the playback.</maml:para>
+      <maml:para>- The status glyphs follow the console encoding: Unicode on a UTF-8 console, an ASCII set (&gt;, ||, [#####.....], x1.0) elsewhere.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Show-InteractiveTranscript</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue)" position="0" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast (.cast) file to play back. Mandatory, position 0, accepts pipeline input (Get-ChildItem .\audit*.cast | Show-InteractiveTranscript replays every recording in turn).</maml:para>
+          </maml:description>
+          <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>End</maml:name>
+          <maml:description>
+            <maml:para>Stops the playback at this position (a TimeSpan). Together with -Start it selects the part of the recording to review. Default: the end of the recording.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Nullable[System.TimeSpan]</command:parameterValue>
+          <dev:type>
+            <maml:name>Nullable[System.TimeSpan]</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>IdleTimeLimit</maml:name>
+          <maml:description>
+            <maml:para>When greater than zero (seconds), pauses longer than this limit are shortened to it, mirroring asciinema&apos;s --idle-time-limit behavior. Zero (default) preserves the original timing.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Double</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Double</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Loop</maml:name>
+          <maml:description>
+            <maml:para>Repeats the playback until it is quit: Ctrl+C, or q in the interactive player.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>LoopCount</maml:name>
+          <maml:description>
+            <maml:para>Repeats the playback this many times (implies -Loop): -LoopCount 3 plays the window three times.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Player</maml:name>
+          <maml:description>
+            <maml:para>Runs the interactive player: pause/resume, seeking, speed keys, replay, quit and the status bar with key hints. Requires an interactive console (standard input not redirected).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Progress</maml:name>
+          <maml:description>
+            <maml:para>Shows a status line (position, progress bar, percentage, speed) during the playback without reading any key. Implied by -Player, which shows the full three-row status bar.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Speed</maml:name>
+          <maml:description>
+            <maml:para>Playback speed multiplier; 1 (default) is original speed. Accepts 0.1 (ten times slower) to 100 (one hundred times faster).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Double</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Double</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Start</maml:name>
+          <maml:description>
+            <maml:para>Plays the recording from this position on (a TimeSpan, for example 00:10:00 or ([timespan]::FromSeconds(30)); a bare number is read as ticks). Only the events from that time are played; nothing before it is replayed. Default: the beginning of the recording.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>System.TimeSpan</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>End</maml:name>
+        <maml:description>
+          <maml:para>Stops the playback at this position (a TimeSpan). Together with -Start it selects the part of the recording to review. Default: the end of the recording.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Nullable[System.TimeSpan]</command:parameterValue>
+        <dev:type>
+          <maml:name>Nullable[System.TimeSpan]</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>IdleTimeLimit</maml:name>
+        <maml:description>
+          <maml:para>When greater than zero (seconds), pauses longer than this limit are shortened to it, mirroring asciinema&apos;s --idle-time-limit behavior. Zero (default) preserves the original timing.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Double</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Double</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Loop</maml:name>
+        <maml:description>
+          <maml:para>Repeats the playback until it is quit: Ctrl+C, or q in the interactive player.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>LoopCount</maml:name>
+        <maml:description>
+          <maml:para>Repeats the playback this many times (implies -Loop): -LoopCount 3 plays the window three times.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue)" position="0" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The asciicast (.cast) file to play back. Mandatory, position 0, accepts pipeline input (Get-ChildItem .\audit*.cast | Show-InteractiveTranscript replays every recording in turn).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Player</maml:name>
+        <maml:description>
+          <maml:para>Runs the interactive player: pause/resume, seeking, speed keys, replay, quit and the status bar with key hints. Requires an interactive console (standard input not redirected).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Progress</maml:name>
+        <maml:description>
+          <maml:para>Shows a status line (position, progress bar, percentage, speed) during the playback without reading any key. Implied by -Player, which shows the full three-row status bar.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Speed</maml:name>
+        <maml:description>
+          <maml:para>Playback speed multiplier; 1 (default) is original speed. Accepts 0.1 (ten times slower) to 100 (one hundred times faster).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Double</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Double</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Start</maml:name>
+        <maml:description>
+          <maml:para>Plays the recording from this position on (a TimeSpan, for example 00:10:00 or ([timespan]::FromSeconds(30)); a bare number is read as ticks). Only the events from that time are played; nothing before it is replayed. Default: the beginning of the recording.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>System.TimeSpan</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues />
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>- Input (i) events are not replayed; resize (r) events are ignored - the current console keeps its own size.</maml:para>
+        <maml:para>- Both asciicast versions are supported: v2 (absolute event times) and v3 (per-event intervals per the RFC 421 draft), with v3 intervals normalized to absolute times during playback.</maml:para>
+        <maml:para>- On Windows the console output encoding is temporarily switched to UTF-8 for the playback and restored afterwards: Windows PowerShell 5.1 hosts write [Console] output through the console output codepage, which would otherwise render characters outside CP437 (e.g. heavy box-drawing borders) as literal ?. The recorded cast file itself is lossless UTF-8 either way. The status bar additionally switches VT processing on for its duration and restores the console mode it found.</maml:para>
+        <maml:para>- All player features work on Windows PowerShell 5.1 and PowerShell 7, on Windows, Linux and macOS.</maml:para>
+        <maml:para>- Recordings of full-screen TUI applications made at the current console height lose their bottom rows under the status bar: make the console taller than the recorded size (the start frame shows both), or play without -Player/-Progress.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>Example 1</maml:title>
+        <dev:code>Show-InteractiveTranscript -Path .\audit\session01.cast</dev:code>
+        <dev:remarks>
+          <maml:para>Replays the recording at original speed: the raw replay, nothing else.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>Example 2</maml:title>
+        <dev:code>Show-InteractiveTranscript -Path .\audit\session01.cast -Speed 4 -IdleTimeLimit 2</dev:code>
+        <dev:remarks>
+          <maml:para>Replays four times faster and skips pauses longer than two seconds.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>Example 3</maml:title>
+        <dev:code>Show-InteractiveTranscript -Path .\audit\session01.cast -Start 00:10:00 -End 00:12:30</dev:code>
+        <dev:remarks>
+          <maml:para>Replays only the part of the recording between 10:00 and 12:30, with its original timing. Works in the raw replay, without -Player.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>Example 4</maml:title>
+        <dev:code>Show-InteractiveTranscript -Path .\audit\session01.cast -Player</dev:code>
+        <dev:remarks>
+          <maml:para>Opens the interactive player: Space plays, then pause with Space, seek with the arrow keys, change speed with +/-, replay with r, quit with q.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>Example 5</maml:title>
+        <dev:code>Show-InteractiveTranscript -Path .\demo\intro.cast -Progress -Loop</dev:code>
+        <dev:remarks>
+          <maml:para>Plays the demo in a loop with a status line until Ctrl+C.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>Example 6</maml:title>
+        <dev:code>asciinema play .\audit\session01.cast</dev:code>
+        <dev:remarks>
+          <maml:para>The same file also plays with the open asciicast ecosystem - recordings are standard asciicast v2/v3 files.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online version:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Show-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Start-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Start-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Stop-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Stop-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Bsn.Host</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/about_Bsn.Host.html</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Start-InteractiveTranscript</command:name>
+      <command:verb>Start</command:verb>
+      <command:noun>InteractiveTranscript</command:noun>
+      <maml:description>
+        <maml:para>Records an interactive terminal session - including full-screen TUI applications such as sconfig, vim, htop or nmtui - into a replayable asciicast v2/v3 file.</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>Host-level terminal session recording for PowerShell. Implements PowerShell#28353 following the parameter/format semantics of PowerShell-RFC#421 at module scope.</maml:para>
+      <maml:para>Cmdlets</maml:para>
+      <maml:para>- Start-InteractiveTranscript - Purpose: Record an interactive session (including TUI apps) to asciicast v2 or v3</maml:para>
+      <maml:para>- Stop-InteractiveTranscript - Purpose: Finalize the recording from inside the recorded session</maml:para>
+      <maml:para>- Show-InteractiveTranscript - Purpose: Play a recording back in the console (asciinema play, PowerShell-native; with an optional interactive player: pause, seek, speed keys)</maml:para>
+      <maml:para>Start / Stop workflow</maml:para>
+      <maml:para>Start-InteractiveTranscript                 # enter the recorded session
+sconfig                                     # full-screen TUI - fully recorded
+&lt;anything else&gt;
+Stop-InteractiveTranscript                  # finalize; or just type &apos;exit&apos;</maml:para>
+      <maml:para>The recorded command or shell runs inside a pseudo-terminal; everything inside it is captured. On Windows the recorded pwsh imports Bsn.Host automatically so Stop-InteractiveTranscript is available in the recording; exit works everywhere. Ctrl+C aborts while keeping the cast playable.</maml:para>
+      <maml:para># Command-scoped recording ends when the command exits
+Start-InteractiveTranscript -Command &apos;vim notes.txt&apos; -Path .\notes.cast -Force
+
+# Recording-aware prompt in the nested shell (Windows, optional)
+Start-InteractiveTranscript -ShowRecordingIndicator
+
+# asciicast v3 output (per the current RFC 421 draft: interval events,
+# term header object, trailing &apos;x&apos; exit event)
+Start-InteractiveTranscript -Command &apos;nmtui&apos; -Path .\demo\intro.cast -CastVersion 3
+
+# With idle compression and a rendered video (needs agg + ffmpeg)
+Start-InteractiveTranscript -Command &apos;nmtui&apos; -Path .\demo\intro -RecordingFormat WebM -RecordIdleTimeLimit 5</maml:para>
+      <maml:para>- RecordingFormat - deliverable format, typed as the BsnRecordingFormat enum (names Asciicast/Gif/WebM/Mp4 bind exactly like the previous strings; default Asciicast). Gif renders via agg, WebM/Mp4 additionally transcode via ffmpeg; missing tools degrade to a warning with the cast intact (RFC degradation contract).</maml:para>
+      <maml:para>- CastVersion - 2 (default, widest player compatibility) or 3 (matches the current RFC 421 draft: per-event intervals at millisecond precision, term header object, x exit event). Show-InteractiveTranscript reads both.</maml:para>
+      <maml:para>- ShowRecordingIndicator - optional recording-aware prompt in the nested shell (dot glyph + REC PS &lt;path&gt;&gt; ); Windows, interactive-shell mode only.</maml:para>
+      <maml:para>Playback:</maml:para>
+      <maml:para>Show-InteractiveTranscript -Path .\audit\session01.cast
+Show-InteractiveTranscript -Path .\audit\session01.cast -Speed 4 -IdleTimeLimit 2
+asciinema play .\audit\session01.cast      # ecosystem interop</maml:para>
+      <maml:para>Engines and platform support</maml:para>
+      <maml:para>- Windows - Engine: ConPTY pseudo-console via compiled lib/Bsn.Host.dll (Windows 10 1809+, checked with a clear error); Timing: exact, per chunk</maml:para>
+      <maml:para>- Linux - Engine: script(1) (util-linux --log-timing); Timing: exact, per chunk</maml:para>
+      <maml:para>- macOS - Engine: script(1) (BSD); Timing: approximated, per line</maml:para>
+      <maml:para>Console resizes are forwarded to the pseudo-console and recorded as r events. -RecordInput records keystrokes as i events (off by default - it can capture secrets; the fact is noted in the cast header; Windows only this release).</maml:para>
+      <maml:para>Recording runs on Windows PowerShell 5.1 and on PowerShell 7.6 or later. On PowerShell 7.0 to 7.5 Start-InteractiveTranscript fails before anything is recorded, with a message that says why; the cmdlets that read, play and convert recordings keep working there.</maml:para>
+      <maml:para>Capture-time audit metadata</maml:para>
+      <maml:para>Every recording stamps the session context into the cast header at capture time, under a bsn key: a GUID session_id minted when the recording starts, the recorded_by module version, host, user, pid, and the recording PowerShell&apos;s psversion/psedition. The asciicast spec treats unknown header keys as ignorable, so such casts remain fully ecosystem-compatible (asciinema plays them untouched). Downstream consumers derive the session context from the recording: ConvertTo-BsnTranscript fills the Start-Transcript header fields automatically, and Export-BsnAuditLog / ConvertTo-BsnAuditRecord fill their records&apos; session block - no more blank who/where fields or manual parameters.</maml:para>
+      <maml:para>On Windows the console output encoding is temporarily switched to UTF-8 for the duration of the recording and restored afterwards (same restore discipline as the live proxy view - issue #5); the recorded command or shell runs inside a pseudo-terminal; everything inside it is captured.</maml:para>
+      <maml:para>Console codepage behavior</maml:para>
+      <maml:para>On Windows the recorded session runs under a UTF-8 console codepage (the programmatic chcp 65001 via [Console]::OutputEncoding/InputEncoding), and the engine temporarily switches the calling console&apos;s output codepage to UTF-8 for the duration of the recording, restoring it afterwards. This keeps the live view of byte-writing TUIs (OpenCode and other Go/Node applications) free of CP437 mojibake even on OEM-codepage consoles such as cmd or the Windows PowerShell 5.1 host - the cast file itself is UTF-8 encoded regardless.</maml:para>
+      <maml:para>Why not record the outer session like Start-Transcript?</maml:para>
+      <maml:para>PowerShell exposes no public hook, event or handler for intercepting the host&apos;s console I/O at the C# API level; CONIN$/CONOUT$//dev/tty traffic of the current session is only reachable from the host process itself (RFC 421 proposes exactly that, in-engine). The recorded nested session is the closest a PowerShell Gallery module can deliver.</maml:para>
+      <maml:para>Limitations</maml:para>
+      <maml:para>- Recording needs Windows PowerShell 5.1 or PowerShell 7.6 or later; on PowerShell 7.0 to 7.5 the cmdlet fails with a message that says so (see Engines and platform support).</maml:para>
+      <maml:para>- -RecordInput is Windows-only in this release.</maml:para>
+      <maml:para>- When the calling pwsh has redirected standard I/O (CI, scripted harnesses), a warning is emitted: Windows may route the recorded process output around the pseudo-console. Run from an interactive terminal.</maml:para>
+      <maml:para>- Unix input recording is not supported yet (warning when requested).</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Start-InteractiveTranscript</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="0" aliases="none">
+          <maml:name>Command</maml:name>
+          <maml:description>
+            <maml:para>The command line to record. When omitted, an interactive shell session is recorded. Recording stops when the command or shell exits, when Stop-InteractiveTranscript runs inside it, or on Ctrl+C.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>CastVersion</maml:name>
+          <maml:description>
+            <maml:para>The asciicast format version written: 2 (default) or 3. v3 matches the current PowerShell-RFC#421 draft - it stores per-event intervals at millisecond precision, carries the terminal size in the header&apos;s term object, and finalizes the stream with an &apos;x&apos; exit-status event. v2 remains the default for compatibility with the widest set of players and renderers. Show-InteractiveTranscript reads both versions.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description>
+            <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Force</maml:name>
+          <maml:description>
+            <maml:para>Overwrites the cast file if it already exists.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>The asciicast v2 (.cast) file to write. Defaults to InteractiveTranscript_&lt;timestamp&gt;.cast in the temporary directory. The cast file is always written and is the source of truth; any video file is a render product of it (RFC 421).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+          <dev:type>
+            <maml:name>System.String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>RecordIdleTimeLimit</maml:name>
+          <maml:description>
+            <maml:para>When greater than zero (seconds), idle periods between events longer than this limit are time-compressed in the cast timing so playback and video renders of long, idle-heavy sessions stay watchable (RFC 421). Zero (default) keeps original timing.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>RecordingFormat</maml:name>
+          <maml:description>
+            <maml:para>The deliverable format (RFC 421), typed as the BsnRecordingFormat enum (accepts the names Asciicast, Gif, WebM, Mp4): - Asciicast (default): write only the .cast file. - Gif: render an animated GIF via the external &apos;agg&apos; renderer. - WebM / Mp4: render via &apos;agg&apos; and transcode via &apos;ffmpeg&apos;. Video output derives its file name from -Path by replacing the extension. When a required external tool is not on PATH, a warning is emitted and the .cast file remains complete and valid.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">BsnRecordingFormat</command:parameterValue>
+          <dev:type>
+            <maml:name>BsnRecordingFormat</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>RecordInput</maml:name>
+          <maml:description>
+            <maml:para>Also records keystrokes sent to the recorded process as &apos;i&apos; events. Disabled by default: captured input includes passwords and other secrets typed at hidden prompts (RFC 421 security note); when enabled, the fact is recorded in the cast file header. Windows only in this release.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>ShowRecordingIndicator</maml:name>
+          <maml:description>
+            <maml:para>Customizes the nested shell&apos;s prompt to show a recording indicator (a dot glyph plus &apos;REC PS &lt;path&gt;&gt; &apos;) so it is visible that the session is being recorded. Optional, off by default, Windows only, and applies only to the interactive shell mode (when -Command is omitted).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description>
+            <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>CastVersion</maml:name>
+        <maml:description>
+          <maml:para>The asciicast format version written: 2 (default) or 3. v3 matches the current PowerShell-RFC#421 draft - it stores per-event intervals at millisecond precision, carries the terminal size in the header&apos;s term object, and finalizes the stream with an &apos;x&apos; exit-status event. v2 remains the default for compatibility with the widest set of players and renderers. Show-InteractiveTranscript reads both versions.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="0" aliases="none">
+        <maml:name>Command</maml:name>
+        <maml:description>
+          <maml:para>The command line to record. When omitted, an interactive shell session is recorded. Recording stops when the command or shell exits, when Stop-InteractiveTranscript runs inside it, or on Ctrl+C.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Force</maml:name>
+        <maml:description>
+          <maml:para>Overwrites the cast file if it already exists.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The asciicast v2 (.cast) file to write. Defaults to InteractiveTranscript_&lt;timestamp&gt;.cast in the temporary directory. The cast file is always written and is the source of truth; any video file is a render product of it (RFC 421).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.String</command:parameterValue>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>RecordIdleTimeLimit</maml:name>
+        <maml:description>
+          <maml:para>When greater than zero (seconds), idle periods between events longer than this limit are time-compressed in the cast timing so playback and video renders of long, idle-heavy sessions stay watchable (RFC 421). Zero (default) keeps original timing.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>RecordingFormat</maml:name>
+        <maml:description>
+          <maml:para>The deliverable format (RFC 421), typed as the BsnRecordingFormat enum (accepts the names Asciicast, Gif, WebM, Mp4): - Asciicast (default): write only the .cast file. - Gif: render an animated GIF via the external &apos;agg&apos; renderer. - WebM / Mp4: render via &apos;agg&apos; and transcode via &apos;ffmpeg&apos;. Video output derives its file name from -Path by replacing the extension. When a required external tool is not on PATH, a warning is emitted and the .cast file remains complete and valid.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">BsnRecordingFormat</command:parameterValue>
+        <dev:type>
+          <maml:name>BsnRecordingFormat</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>RecordInput</maml:name>
+        <maml:description>
+          <maml:para>Also records keystrokes sent to the recorded process as &apos;i&apos; events. Disabled by default: captured input includes passwords and other secrets typed at hidden prompts (RFC 421 security note); when enabled, the fact is recorded in the cast file header. Windows only in this release.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>ShowRecordingIndicator</maml:name>
+        <maml:description>
+          <maml:para>Customizes the nested shell&apos;s prompt to show a recording indicator (a dot glyph plus &apos;REC PS &lt;path&gt;&gt; &apos;) so it is visible that the session is being recorded. Optional, off by default, Windows only, and applies only to the interactive shell mode (when -Command is omitted).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues />
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online version:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Start-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Stop-InteractiveTranscript</command:name>
+      <command:verb>Stop</command:verb>
+      <command:noun>InteractiveTranscript</command:noun>
+      <maml:description>
+        <maml:para>Stops the interactive transcript running in the current session.</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>Stop-InteractiveTranscript is the Stop-Transcript half of the Start-Transcript-like workflow provided by the Bsn.Host module: it finalizes the cast file started by Start-InteractiveTranscript and returns control to the outer shell.</maml:para>
+      <maml:para>How it works</maml:para>
+      <maml:para>The cmdlet must run inside the recorded session - the nested shell entered by Start-InteractiveTranscript, or any child of it. It writes a stop request to the file named by the BsnHostRecordingStopFile environment variable, which the recording engine and all recorded descendants inherit; the engine observes the file and finalizes the cast momentarily.</maml:para>
+      <maml:para>- On Windows the default recorded shell (pwsh) imports Bsn.Host automatically, so the cmdlet is available inside the recording out of the box.</maml:para>
+      <maml:para>- Typing exit in the recorded shell finalizes the recording as well.</maml:para>
+      <maml:para>- With -Command, the recording ends when the command exits; the cmdlet is only needed for interactive-shell recordings.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Stop-InteractiveTranscript</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description>
+            <maml:para>Prompts for confirmation before writing the stop request.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description>
+            <maml:para>Shows what would happen without touching anything.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Prompts for confirmation before writing the stop request.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would happen without touching anything.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">System.Management.Automation.SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>System.Management.Automation.SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues />
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>- When no recording is active in the session, the cmdlet throws an explanatory terminating error instead of touching anything.</maml:para>
+        <maml:para>- If a stop request is already pending, the cmdlet does nothing, so it is safe to call twice.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>Example 1</maml:title>
+        <dev:code>Start-InteractiveTranscript
+PS&gt; &lt;work, TUI apps, ...&gt;
+PS&gt; Stop-InteractiveTranscript</dev:code>
+        <dev:remarks>
+          <maml:para>Records everything until Stop-InteractiveTranscript finalizes the cast file and returns to the outer PowerShell session.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>Example 2</maml:title>
+        <dev:code>Stop-InteractiveTranscript -WhatIf</dev:code>
+        <dev:remarks>
+          <maml:para>Shows what would happen without writing a stop request.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online version:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Stop-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Start-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Start-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Show-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/Show-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Bsn.Host</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/en-US/about_Bsn.Host.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Start-Transcript, Stop-Transcript</maml:linkText>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+</helpItems>

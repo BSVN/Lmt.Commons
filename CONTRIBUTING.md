@@ -88,6 +88,16 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   let a wrapped line start with a help keyword such as `.EXTERNALHELP` or
   `.LINK`: the parser reads it as that directive and silently drops the
   rest of the help.
+- **A cmdlet page is also the source of the XML (MAML) command help** that
+  the module ships in its culture folders (`<culture>/<Module>-Help.xml`)
+  and that `Get-BsnHelp` shows for a culture. After you change a cmdlet
+  page, run `./tools/Build-BsnCommandHelp.ps1` and commit the files it
+  writes: a test of Bsn.Core rebuilds them and fails on every difference.
+  The build fails when a parameter of a command is described neither on
+  its English page nor in its comment-based help. A page written for the
+  site is adapted for the console on the way (a table becomes a paragraph
+  per row, the `Usage` section becomes the examples); the rules and their
+  reasons are in [AGENTS.md](AGENTS.md).
 - **A wrapper does not inherit the completion of the command it wraps.**
   `Get-BsnHelp` completes its `-Name` and `-Category` like `Get-Help`
   through argument completers on those parameters;
@@ -112,6 +122,14 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   module release. Keep a culture folder to `.txt` and `.xml` files - the
   packaging fails on anything else, because the engine would refuse the
   whole package. The reasons are in [AGENTS.md](AGENTS.md).
+- **A test file leaves the session as it found it.** A test file that
+  imports a module unloads in `AfterAll` what it loaded (`Get-Module`
+  before, compared by name and folder): an imported instance of a module
+  comes before the module path, so `Update-Help` in a later test file
+  updated it instead of that test's own module copy, and two tests hold
+  that the worker of the help sessions is never loaded into the session
+  that imports Bsn.Core. Read the per-runner `Tests Passed` line and skip
+  count when tests are added (see [AGENTS.md](AGENTS.md)).
 - **Naming**: private helpers follow `<ApprovedVerb>-Bsn<Noun>`. Public
   cmdlet nouns must be collision-safe: prefix the noun with `Bsn` when
   the bare noun sits in a namespace Microsoft or other vendors plausibly

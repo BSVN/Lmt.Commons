@@ -1,0 +1,84 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<helpItems schema="maml" xmlns="http://schemas.microsoft.com/maml/2004/10">
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Get-BsnOperatingSystem</command:name>
+      <command:verb>Get</command:verb>
+      <command:noun>BsnOperatingSystem</command:noun>
+      <maml:description>
+        <maml:para>سیستم‌عاملی را که PowerShell روی آن اجرا می‌شود تشخیص می‌دهد.</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>Get-BsnOperatingSystem تابع کمکی مشترکِ تشخیص سیستم‌عامل در خانوادهٔ ماژول‌های Bsn.* است (ماژول Bsn.Common). این تابع enum بومی BsnOperatingSystem را برمی‌گرداند تا cmdletها بتوانند بدون تکرار منطق تشخیص، بر اساس پلتفرم تصمیم بگیرند. Bsn.Host و Bsn.SystemManagement از آن برای انتخاب موتور خود استفاده می‌کنند: ConPTY در برابر script(1) برای ضبط، و SetSuspendState در برابر systemctl و pmset برای تعلیق.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Get-BsnOperatingSystem</maml:name>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+    </command:parameters>
+    <command:inputTypes />
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>BsnOperatingSystem</maml:name>
+          <maml:uri />
+        </dev:type>
+        <maml:description>
+          <maml:para>یکی از این مقادیر:</maml:para>
+          <maml:para>- Windows - نحوهٔ تشخیص: RuntimeInformation.IsOSPlatform(OSPlatform.Windows)</maml:para>
+          <maml:para>- Linux - نحوهٔ تشخیص: RuntimeInformation.IsOSPlatform(OSPlatform.Linux)</maml:para>
+          <maml:para>- macOS - نحوهٔ تشخیص: RuntimeInformation.IsOSPlatform(OSPlatform.OSX)</maml:para>
+          <maml:para>- Unknown - نحوهٔ تشخیص: هیچ‌کدام مطابقت نیافت، یا تشخیص روی میزبانِ غیر از Windows در دسترس نیست</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>- تشخیص از API بومی دات‌نت استفاده می‌کند، یعنی System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform (که در دات‌نت Core، دات‌نت 5 به بعد و دات‌نت Framework 4.7.1 به بعد وجود دارد و Windows 10 نسخهٔ 1809 به بعد آن را به همراه دارد)، و در میزبان‌های قدیمی‌تر Windows PowerShell، جایی که این API نیست، به متغیر $env:OS بازمی‌گردد.</maml:para>
+        <maml:para>- آن را به خواندن مستقیم $PSVersionTable.Platform ترجیح بدهید: این کلید در Windows PowerShell 5.1 وجود ندارد و دسترسی به آن زیر Set-StrictMode -Version Latest خطای PropertyNotFoundException پرتاب می‌کند.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>مثال 1</maml:title>
+        <dev:code>Get-BsnOperatingSystem</dev:code>
+        <dev:remarks>
+          <maml:para>این فرمان روی یک رایانهٔ Windows مقدار Windows، روی Linux مقدار Linux و روی macOS مقدار macOS را برمی‌گرداند.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>مثال 2</maml:title>
+        <dev:code>switch (Get-BsnOperatingSystem) {
+    &apos;Windows&apos; { &apos;.\setup-windows.ps1&apos; }
+    &apos;Linux&apos;   { &apos;./setup-linux.sh&apos; }
+    &apos;macOS&apos;   { &apos;./setup-macos.sh&apos; }
+    default   { throw &apos;Unsupported platform.&apos; }
+}</dev:code>
+        <dev:remarks>
+          <maml:para>یک اسکریپت نصب را بر اساس پلتفرم تشخیص‌داده‌شده شاخه‌بندی می‌کند.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>نسخهٔ آنلاین:</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/fa-IR/Get-BsnOperatingSystem.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Bsn.Common</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/fa-IR/about_Bsn.Common.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Suspend-Computer</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/fa-IR/Suspend-Computer.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Start-InteractiveTranscript</maml:linkText>
+        <maml:uri>https://bsvn.github.io/Lmt.Commons/fa-IR/Start-InteractiveTranscript.html</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+</helpItems>
