@@ -90,6 +90,11 @@ Get-BsnHelp Get-ContosoReport -UICulture nl-NL
 $PSDefaultParameterValues['Get-BsnHelp:UICulture'] = 'nl-NL'
 ```
 
+## تکمیل خودکار
+
+`Get-BsnHelp` آرگومان Name خود را مانند `Get-Help` تکمیل می‌کند: دستورها،
+فایل‌های اسکریپت و موضوعات about_. `-Category` با دسته‌بندی‌های راهنمای
+نسخهٔ PowerShell در حال استفاده تکمیل می‌شود.
 ## حالت‌های زبانی محدود
 
 در حالت زبانی محدود (`ConstrainedLanguage`، که یک سیاست اسکریپت سراسری

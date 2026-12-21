@@ -85,6 +85,11 @@ the language of your session. The help sessions are closed when
 $PSDefaultParameterValues['Get-BsnHelp:UICulture'] = 'nl-NL'
 ```
 
+## Tab completion
+
+`Get-BsnHelp` completes its name argument like `Get-Help` does: commands,
+script files and about topics. `-Category` completes to the help
+categories of the PowerShell version in use.
 ## Restricted language modes
 
 In a restricted language mode (`ConstrainedLanguage`, which a system-wide

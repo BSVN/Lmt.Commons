@@ -49,6 +49,10 @@ LONG DESCRIPTION
     every culture; its Persian rendering is on the online help site
     (https://bsvn.github.io/Lmt.Commons/fa-IR/).
 
+    Tab completion offers the same for the name argument of Get-BsnHelp
+    as for Get-Help: commands, script files and about topics. For
+    -Category it offers the help categories of the PowerShell version in
+    use.
     How it works:
 
     The help engine records the help file it resolved for a command on

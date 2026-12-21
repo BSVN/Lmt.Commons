@@ -58,7 +58,8 @@
 .PARAMETER Name
     The name of the command or help topic to show. Without it, Get-BsnHelp
     shows the overview of the help system. Accepts pipeline input, by
-    value and by property name, like Get-Help.
+    value and by property name, like Get-Help. Tab completion offers what
+    it offers for Get-Help: commands, script files and about topics.
 
 .PARAMETER UICulture
     The UI culture to show the help in, for example nl-NL, de-DE or en-US.
@@ -76,7 +77,8 @@
     Function or HelpFile. This is the -Category parameter of Get-Help:
     Get-Help itself validates the values, so the accepted categories are
     the ones of the PowerShell version in use (run
-    Get-Help Get-Help -Parameter Category to see them).
+    Get-Help Get-Help -Parameter Category to see them). Tab completion
+    offers those.
 
 .PARAMETER Component
     Shows only help with the given component value. This is the -Component
@@ -186,8 +188,31 @@ function Get-BsnHelp {
     [CmdletBinding(DefaultParameterSetName = 'AllUsersView')]
     [OutputType('System.Management.Automation.PSObject')]
     param(
+        # Tab completion offers what it offers for the name of Get-Help:
+        # commands, script files and about topics (issue #53). The engine
+        # completes that name by COMMAND NAME, for help and Get-Help only,
+        # so the word is handed to it as if Get-Help had been typed. The
+        # script block runs where the engine completes, not in this module:
+        # engine commands only. The engine passes five arguments; the third
+        # is the word as typed. It goes into the line as it is, as the
+        # parser reads it in argument position (measured: a=b, a@b, a!b,
+        # a+b, a#b, ..\x and ~\ arrive as one word). Only a word that could
+        # change the parse - whitespace, a quote, a dollar sign, a
+        # redirection or an operator, or a leading @, # or [ - goes into
+        # single quotes; a word that starts with a quote is a fragment the
+        # parser reads as it is. The engine quotes every result it gives
+        # for a quoted word, and finds no about topic for one (both
+        # measured), so no other word is quoted.
         [Parameter(Position = 0, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
         [ValidateNotNullOrEmpty()]
+        [ArgumentCompleter({
+                $word = [string]$args[2]
+                if (-not ($word.StartsWith("'") -or $word.StartsWith('"')) -and $word -match '[ \t\r\n''"`$|&;(),{}<>]|^[@#\[]') {
+                    $word = "'" + $word.Replace("'", "''") + "'"
+                }
+                $line = 'Get-Help ' + $word
+                (TabExpansion2 -inputScript $line -cursorColumn $line.Length).CompletionMatches
+            })]
         [string]$Name,
 
         [Parameter()]
@@ -204,8 +229,17 @@ function Get-BsnHelp {
         [string]$Path,
 
         # No ValidateSet here on purpose: Get-Help validates the categories
-        # against the set of the PowerShell version in use.
+        # against the set of the PowerShell version in use, and completes
+        # them the same way (the script block of -Name, for -Category).
         [Parameter()]
+        [ArgumentCompleter({
+                $word = [string]$args[2]
+                if (-not ($word.StartsWith("'") -or $word.StartsWith('"')) -and $word -match '[ \t\r\n''"`$|&;(),{}<>]|^[@#\[]') {
+                    $word = "'" + $word.Replace("'", "''") + "'"
+                }
+                $line = 'Get-Help -Category ' + $word
+                (TabExpansion2 -inputScript $line -cursorColumn $line.Length).CompletionMatches
+            })]
         [string[]]$Category,
 
         [Parameter()]
