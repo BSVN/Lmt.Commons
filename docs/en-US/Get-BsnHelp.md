@@ -75,7 +75,8 @@ console. Use `Get-Help` for them.
 
 - **Name** - the command or help topic to show. Without it, `Get-BsnHelp`
   shows the overview of the help system. Accepts pipeline input, by value
-  and by property name.
+  and by property name. Tab completion offers what it offers for
+  `Get-Help`: commands, script files and about topics.
 - **UICulture** - the UI culture to show the help in, for example `nl-NL`,
   `de-DE` or `en-US`. `-Language` is an alias. Asking for the UI culture
   of the current session is the same as not specifying it.
@@ -83,7 +84,8 @@ console. Use `Get-Help` for them.
   `Get-Help Get-Item -Path Cert:`. The `-Path` of `Get-Help`.
 - **Category** - limits the search to the given help categories. The
   `-Category` of `Get-Help`; `Get-Help` validates the values, so the
-  accepted categories are the ones of the PowerShell version in use.
+  accepted categories are the ones of the PowerShell version in use, and
+  Tab completion offers those.
 - **Component**, **Functionality**, **Role** - show only help with the
   given component, functionality or role value. These are the
   `-Component`, `-Functionality` and `-Role` parameters of `Get-Help`.

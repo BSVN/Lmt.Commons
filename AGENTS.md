@@ -436,6 +436,47 @@ before:
     `$ErrorActionPreference = 'Stop'`: `Update-Help` has no common
     parameters and writes its errors when the command ends, which Pester
     otherwise counts as a failure it cannot catch.
+- Tab completion of `Get-BsnHelp` (issue #53). The engine completes the
+  name argument of `Get-Help` through a table keyed by COMMAND NAME
+  (`CompletionCompleters`, for `help` and `Get-Help`): commands, script
+  files and directories, about topics. Any other command gets the default
+  completion of a string, which offers command names only for a word that
+  contains a dash - so `Get-BsnHelp Get-Ch` completed and `Get-BsnHelp Sus`
+  completed nothing. Measured on Windows PowerShell 5.1 and PowerShell 7:
+  - The completer is an `[ArgumentCompleter({ ... })]` script block on the
+    parameter (`-Name`, `-Category`). Its block runs in the session that
+    completes, NOT in the defining module: it can call engine commands
+    (`TabExpansion2`) and nothing of the module, private or not (a private
+    helper is not found there, and the strict mode of the module does not
+    apply - that of the completing session does). `Register-ArgumentCompleter`
+    would run a closure in the module, but registers per runspace and has
+    no unregister; the attribute travels with the function.
+  - The block hands the word to the engine as if `Get-Help` had been typed
+    (`TabExpansion2` on that line) and returns the completion results
+    unchanged: text, quotes, type and tooltip. That is the whole contract,
+    and what the tests assert: the identity with `Get-Help` for the same
+    line, never an expectation written by hand.
+  - The engine passes five arguments; the third is the word AS TYPED. A
+    quoted word arrives as a complete quoted fragment (`'Sus'`), and for a
+    quoted word the engine quotes every result and finds no about topic.
+    So a word goes into the line unchanged unless something in it could
+    change the parse in argument position (whitespace, a quote, a backtick,
+    `$`, `|&;(),{}<>`, a leading `@`, `#` or `[`): only then is it put
+    into single quotes. Path separators, `~`, and `=`, `@`, `!`, `+`, `#`
+    inside a word do not change it (`a=b`, `a@b`, `a!b`, `a+b`, `a#b`,
+    `..\x` arrive as one word). A word with a space reaches a completer
+    only behind a quote; unquoted, the parser has already split it.
+  - The engine swallows every exception a completer throws and falls back
+    to the default completion, which looks like a missing completion and
+    not like a defect. A lab bug of exactly that kind (a helper invisible
+    from the block) answered "all commands" for every word, because that
+    list IS the default completion of an argument. Tests therefore assert
+    results, against `Get-Help` on the same line.
+  - Windows PowerShell 5.1 finds no about topic of a module on the module
+    path for either command; the identity holds there too.
+  - `TabExpansion2` is the oracle and the API: PSReadLine and the other
+    hosts build on it. A real terminal (tmux with PSReadLine on Linux)
+    confirmed the steps of the report: `Get-BsnHelp Sus` + Tab completes.
 - The playback player of `Show-InteractiveTranscript` (issue #19) keeps its
   contract in code structure. Without `-Player`/`-Progress` the cmdlet
   runs `Invoke-BsnRawCastPlayback`, which writes nothing but the cast's own

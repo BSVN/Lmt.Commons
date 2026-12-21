@@ -88,6 +88,12 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   let a wrapped line start with a help keyword such as `.EXTERNALHELP` or
   `.LINK`: the parser reads it as that directive and silently drops the
   rest of the help.
+- **A wrapper does not inherit the completion of the command it wraps.**
+  `Get-BsnHelp` completes its `-Name` and `-Category` like `Get-Help`
+  through argument completers on those parameters;
+  `src/Bsn.Core/tests/Get-BsnHelp.Completion.Tests.ps1` asserts the
+  identity with `Get-Help`. Keep them when you touch the parameter block.
+  The reasons are in [AGENTS.md](AGENTS.md).
 - **The help ships in English and Persian (`fa-IR`)**, and the Persian
   culture mirrors the English one file for file: add
   `docs/fa-IR/<Cmdlet>.md` together with `docs/en-US/<Cmdlet>.md`, and

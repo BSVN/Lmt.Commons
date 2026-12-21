@@ -31,6 +31,20 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   editions, and `Save-Help` with the offline install through
   `Update-Help -SourcePath`).
   [#56](https://github.com/BSVN/Lmt.Commons/issues/56)
+- **`Get-BsnHelp` completes its name argument with Tab, like `Get-Help`
+  does.** `Get-BsnHelp Sus` + Tab offers the `Suspend-*` commands,
+  `Get-BsnHelp about_Bsn` + Tab the about topics, and
+  `Get-BsnHelp -Category` + Tab the help categories of the PowerShell
+  version in use, on Windows PowerShell 5.1 as on PowerShell 7. Nothing
+  was completed for `Sus` before: the engine completes the name argument of
+  `Get-Help` by command name only (a table for `help` and `Get-Help`), so
+  a wrapper got the default completion of a string, which offers command
+  names only for a word that contains a dash. The completer on the
+  parameters now hands the word to the engine as if `Get-Help` had been
+  typed and passes the results on unchanged. The tests assert the identity
+  with `Get-Help` for every shape of the word through `TabExpansion2`, the
+  API every host completes through.
+  [#53](https://github.com/BSVN/Lmt.Commons/issues/53)
 
 ## [Bsn.Host 0.3.0] - 2026-12-19
 
