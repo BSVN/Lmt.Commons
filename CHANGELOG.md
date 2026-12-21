@@ -45,6 +45,31 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   with `Get-Help` for every shape of the word through `TabExpansion2`, the
   API every host completes through.
   [#53](https://github.com/BSVN/Lmt.Commons/issues/53)
+- **`Get-BsnHelp <command> -UICulture fa-IR` shows the Persian help of the
+  command**, synopsis, description, parameters, examples and all
+  (`Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full`), on Windows
+  PowerShell 5.1, on PowerShell 7 and on Linux. It showed the English
+  text: the help of a `Bsn.*` command is written as comments in its
+  script file, and `Get-Help` gives comment-based help precedence over
+  the XML help file of a culture in every lookup. The cmdlet pages of the
+  online help are now also built into the XML (MAML) help that every
+  module ships in its culture folders (`<culture>/<Module>-Help.xml`, for
+  `en-US` and `fa-IR`, by `tools/Build-BsnCommandHelp.ps1`; a test
+  rebuilds the files and fails on every difference), and `Get-BsnHelp`
+  resolves a command of such a module in its help session against a copy
+  of the module without the comment blocks, so the engine finds the XML
+  help of the culture. `Get-Help` itself is not touched: it shows the
+  comment-based help, as before. The help shown is that of the instance
+  of the module the command resolves to in the session (a second folder
+  holding a module of the same name gives a second instance), the copies
+  go when `Bsn.Core` is removed, and the command help of a culture
+  travels with the updatable help of the module, since `Update-Help`
+  installs what a culture folder holds. A parameter that a page does not
+  describe keeps the description of the comment-based help in the English
+  file; the Persian file leaves it without one, because a file carries
+  its own language only (the pages of `Bsn.Host` describe no parameters
+  yet).
+  [#55](https://github.com/BSVN/Lmt.Commons/issues/55)
 
 ## [Bsn.Host 0.3.0] - 2026-12-19
 

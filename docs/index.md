@@ -64,7 +64,11 @@ Get-BsnHelp Get-ContosoReport -UICulture nl-NL
 The online help is available in English (these pages) and in Persian
 ([فارسی](fa-IR/index.md), `fa-IR`). The about topics of every module also
 ship inside the modules in both cultures, so they can be read in the console
-without this site: `Get-BsnHelp about_Bsn.Host -UICulture fa-IR`.
+without this site: `Get-BsnHelp about_Bsn.Host -UICulture fa-IR`. The cmdlet
+pages ship inside the modules as well, as XML (MAML) help files:
+`Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full` shows the Persian page
+in the console (in English, `Get-Help Suspend-Computer` shows the
+comment-based help of the command).
 
 ## Contribute
 

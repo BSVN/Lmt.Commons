@@ -477,6 +477,90 @@ before:
   - `TabExpansion2` is the oracle and the API: PSReadLine and the other
     hosts build on it. A real terminal (tmux with PSReadLine on Linux)
     confirmed the steps of the report: `Get-BsnHelp Sus` + Tab completes.
+- XML command help of the culture folders (issue #55): every module ships
+  `<culture>/<Module>-Help.xml`, built from the cmdlet pages of the online
+  help by `tools/Build-BsnCommandHelp.ps1` (for `en-US` and `fa-IR`);
+  `src/Bsn.Core/tests/CommandHelp.Tests.ps1` rebuilds them and fails on
+  every difference, so the build runs whenever a cmdlet page changes.
+  `Get-BsnHelp` shows these files where native `Get-Help` shows the
+  comment-based help, which it gives precedence in every lookup. The
+  rules, each measured on Windows PowerShell 5.1, PowerShell 7 and Linux:
+  - The script is ASCII-only like every script of the repository, with its
+    Persian strings (the section titles of the pages, the sentences for
+    `-WhatIf` and `-Confirm`) in `Build-BsnCommandHelp.strings.json` next
+    to it, read as UTF-8: Windows PowerShell 5.1 reads a BOM-less script
+    as ANSI, which turned the titles into mojibake there. A test holds
+    that every title is a heading of a page of its culture.
+  - The file has the shape of the help PowerShell ships in-box
+    (`$PSHOME\en-US\*.dll-help.xml`), which is what Get-Help reads:
+    the elements in its order and namespaces (`command:relatedLinks`, not
+    `maml:`), `pipelineInput` in the engine's vocabulary (`True (ByValue,
+    ByPropertyName)`), full type names (`System.String[]`), and nothing
+    that changes without the pages (no module version: a release would
+    make every file stale). The common parameters are left to the engine
+    because their set differs between the editions (`-ProgressAction`
+    exists on PowerShell 7 only): the build gives the same bytes on both.
+  - Update-Help validates each element under `helpItems` on its own
+    against `maml.xsd` read as a STRING (`UpdateHelpCommand`), and read
+    that way the schema declares nothing (its includes cannot resolve):
+    the check rejects malformed XML and a file of the wrong shape, and no
+    content. `developerCommand.xsd` describes another model, which the
+    in-box help fails as well, and loading the schemas by path instead
+    gives a verdict that depends on the .NET runtime. The build replays
+    the engine's procedure and checks the in-box structure by hand; its
+    checker has a test per way a file can be wrong, on both editions.
+  - A page is written for the web site, so the build adapts it: a table
+    becomes a paragraph per row, the `Usage` section is the examples of a
+    page without an `Examples` section, an `Outputs` section becomes
+    `<command:returnValues>`, parameter descriptions start with a capital
+    letter, and a bullet may name several parameters, separated by the
+    comma of the page's language (the Persian pages use the Arabic comma,
+    U+060C: with an ASCII comma alone they lost their description).
+  - A parameter the page does not describe takes the description of the
+    comment-based help in the English file (the source of truth of the
+    English documentation), then a sentence of the culture; the English
+    build fails over a parameter that neither describes. A file of another
+    culture leaves it without one: a file carries its own language only
+    (the pages of Bsn.Host describe no parameters today). The keys of
+    `CommentHelpInfo.Parameters` are the names in upper case behind a
+    comparer that minds the case: compare the keys, never look a name up.
+  - `Get-BsnHelp` resolves such a command in the help session against a
+    help-only copy of the module (a file-level copy without the comment
+    blocks: redefining the function in memory never hides comment help,
+    the engine finds it through the file). The lookup keeps only XML help
+    (`MamlCommandHelpInfo#<file>#<Command>` in the type names;
+    comment-based help is `MamlCommandHelpInfo|HelpInfo`, no help is
+    `ExtendedCmdletHelpInfo`) and falls back to the caller's comment-based
+    help otherwise. The copy is imported through its root module file: the
+    manifest would make the fresh session resolve RequiredModules on the
+    module path.
+  - Which instance: Import-Module of a second folder holding a module of
+    the same name ADDS an instance (it replaces none), and the caller's
+    command resolves to the one loaded last. `Get-Module` lists modules by
+    path, not by load order. `Get-Command -Name X -ListImported` answers
+    the winner, but it loads the module of a module path into the caller
+    when nothing loaded exports X, `-ListImported` or not, so it is asked
+    only when a loaded module exports the name (`Get-Module` and
+    `ExportedCommands` load nothing). The session mirrors modules in
+    `Get-Module` order, so it is made to resolve the name like the caller,
+    by importing the caller's instance again, and then to the copy (the
+    import that comes last wins). From inside a module scope,
+    `Get-Command -Name X -All` returns ONE command for a name that two
+    modules export, and `function:global:X` is the module's own scope:
+    ask the session's global scope.
+  - The copies live in `<temp>\Bsn.Core-HelpCopy-<pid>-<guid>`, one per
+    module for every culture, and go with the help sessions. A process
+    that ends without removing the module leaves them behind:
+    `PowerShell.Exiting` does not fire under `-File` or `-Command`, so the
+    next copy made removes the copies of processes no longer running.
+  - `$script:XmlCopies` is an array, not a generic list: the module loader
+    has to run in ConstrainedLanguage, which forbids creating one.
+  - A test file leaves the session as it found it. An imported instance
+    of a module comes before the module path: `Update-Help` in a later
+    test file updated it instead of that test's module copy (its helper
+    unloads the module now), and the unit tests of the worker left
+    `Bsn.Core.HelpWorker` in the session that two tests hold it never
+    enters.
 - The playback player of `Show-InteractiveTranscript` (issue #19) keeps its
   contract in code structure. Without `-Player`/`-Progress` the cmdlet
   runs `Invoke-BsnRawCastPlayback`, which writes nothing but the cast's own
@@ -554,7 +638,11 @@ before:
   predates this rule); it binds every new cmdlet.
 - Every public cmdlet ships three doc artifacts: comment-based help in the
   function (source of truth, renders via Get-Help), `en-US/about_*.help.txt`,
-  and `docs/en-US/<Cmdlet>.md`. Update all three together. The
+  and `docs/en-US/<Cmdlet>.md`. Update all three together. A cmdlet page
+  is also the source of the XML command help the module ships in its
+  culture folders: run `tools/Build-BsnCommandHelp.ps1` after changing
+  one and commit the files it writes (see "XML command help" under
+  `Get-BsnHelp` above). The
   `docs/en-US/*.md` pages also power the online help site
   (https://bsvn.github.io/Lmt.Commons/, built with DocFX): register every
   new page in the `toc.yml` of its folder (`docs/toc.yml` for the root and
@@ -573,8 +661,10 @@ before:
     Persian UI culture and `Get-BsnHelp about_<Module> -UICulture fa-IR`
     show the Persian topic, on both editions and on Linux. Command help
     does not: comment-based help wins over a culture's XML help file in
-    every lookup (both editions), so the Persian cmdlet documentation
-    lives on the site only.
+    every lookup (both editions). `Get-BsnHelp` gets around that for its
+    lookups with the XML command help of the culture folders (issue #55,
+    "XML command help" above); `Get-Help` itself keeps showing the English
+    comment-based help.
   - The synopsis of an about topic is line 5 of the file, and line 5
     alone: a short description wrapped onto line 6 is cut mid-sentence.
     Every view prints the rest of the file as it is, headings included, so

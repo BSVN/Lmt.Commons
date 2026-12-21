@@ -59,10 +59,13 @@ function New-BsnHelpSession {
     $powerShell.Commands.Clear()
 
     return [pscustomobject]@{
-        UICulture = $UICulture.Name
-        Runspace  = $runspace
+        UICulture  = $UICulture.Name
+        Runspace   = $runspace
         PowerShell = $powerShell
-        Modules   = [System.Collections.Generic.List[object]]::new()
-        Location  = $null
+        Modules    = [System.Collections.Generic.List[object]]::new()
+        # The help-only copies of modules the session imported
+        # (Import-BsnHelpXmlCopy).
+        XmlCopies  = [System.Collections.Generic.List[object]]::new()
+        Location   = $null
     }
 }

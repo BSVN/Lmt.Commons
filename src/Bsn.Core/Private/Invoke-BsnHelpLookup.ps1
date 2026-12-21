@@ -51,6 +51,17 @@
     The name of the worker command inside -Session, instead of the module's
     own worker. Not used by production code.
 
+.PARAMETER PreferXmlHelp
+    Prefers the XML help of a culture folder over the comment-based help
+    of the command, for a command of a module that ships both: the
+    session then gets the help-only copy of that module, in front of its
+    comment-based help (Import-BsnHelpXmlCopy), for the instance of the
+    module the caller resolves the command to. What the session returns
+    for the command is then kept only when it is XML help: the session
+    has no comment-based help of the command left to fall back on, and
+    bare syntax is not what the lookup was for, so nothing is output for
+    it and the caller's session shows its comment-based help.
+
 .EXAMPLE
     $helpObjects = @(Invoke-BsnHelpLookup -Cmdlet $PSCmdlet -UICulture 'nl-NL' -Arguments @{ Name = 'Get-ChildItem' })
 
@@ -74,7 +85,10 @@ function Invoke-BsnHelpLookup {
         [pscustomobject]$Session,
 
         [Parameter()]
-        [string]$CommandName
+        [string]$CommandName,
+
+        [Parameter()]
+        [switch]$PreferXmlHelp
     )
 
     # -Session and -CommandName exist for the tests (they hand in a session
@@ -86,6 +100,106 @@ function Invoke-BsnHelpLookup {
     $workerCommand = if ($CommandName) { $CommandName } else { $script:HelpWorkerCommand }
 
     $powerShell = $Session.PowerShell
+    $copy = $null
+    $commandName = [string]$Arguments['Name']
+    if ($PreferXmlHelp -and $commandName -and $commandName -notmatch '[\*\?\[\]]') {
+        # The instance of the command that the caller's own Get-Help uses:
+        # what command resolution answers in the caller, here and now.
+        # With two instances of a module loaded (Import-Module of a second
+        # folder of a module adds one and replaces none) that is the one
+        # loaded last. Get-Module does not tell: it lists modules in the
+        # order of their paths, not of their loading (measured on both
+        # editions and on Linux).
+        # Command discovery is asked only while a loaded module exports
+        # the name. For a name that nothing loaded exports, it loads the
+        # module of a module path into the caller - with -ListImported
+        # too (measured on both editions and on Linux) - and Get-BsnHelp
+        # never imports a module into the caller's session. Then there is
+        # no instance of the caller's, and the one the session loads from
+        # the module path is what the caller's Get-Help would load.
+        $callerWinnerPath = ''
+        $exporters = @(Get-Module | Where-Object -FilterScript { $_.ExportedCommands.ContainsKey($commandName) })
+        if ($exporters.Count -gt 0) {
+            $callerCommand = Get-Command -Name $commandName -ListImported -ErrorAction SilentlyContinue | Select-Object -First 1
+            $moduleProperty = if ($callerCommand) { $callerCommand.PSObject.Properties['Module'] } else { $null }
+            if ($moduleProperty -and $moduleProperty.Value -and $moduleProperty.Value.Path) {
+                $callerWinnerPath = [string]$moduleProperty.Value.Path
+            }
+        }
+
+        # The session loads the module of a name that is on the module
+        # path (Get-Command in the session's global scope: from inside the
+        # worker's module scope, command discovery answers a name that two
+        # modules export with one command only), and then resolves the
+        # name as the caller does: when another instance answers there,
+        # the caller's instance is imported again, which makes it answer
+        # (the import that comes last wins). The import runs in a snapshot
+        # of the process environment, as the mirror imports do.
+        $resolveScript = @'
+$command = Get-Command -Name '__NAME__' -ErrorAction SilentlyContinue | Select-Object -First 1
+$winner = ''
+if ($command -and $command.Module) { $winner = [string]$command.Module.Path }
+if ('__CALLER__' -and $winner -ne '__CALLER__') {
+    try {
+        Import-Module -Name '__CALLER__' -Force -ErrorAction Stop -WarningAction SilentlyContinue | Out-Null
+        $winner = '__CALLER__'
+    }
+    catch { }
+}
+$winner
+'@
+        $resolveScript = $resolveScript.Replace('__NAME__', $commandName.Replace("'", "''")).Replace('__CALLER__', $callerWinnerPath.Replace("'", "''"))
+        $environmentBefore = [System.Environment]::GetEnvironmentVariables()
+        $powerShell.Commands.Clear()
+        $powerShell.Streams.ClearStreams()
+        $null = $powerShell.AddScript($resolveScript)
+        try {
+            $sessionWinnerPath = [string](@($powerShell.Invoke()) | Select-Object -First 1)
+        }
+        catch {
+            Close-BsnHelpSession -Session $Session
+            $exception = [System.Management.Automation.RuntimeException]::new(
+                ("The help session for UI culture '{0}' failed while looking for the module of '{1}': {2}" -f $UICulture.Name, $commandName, $_.Exception.Message)
+            )
+            $errorRecord = [System.Management.Automation.ErrorRecord]::new($exception, 'BsnHelpSessionFailed', 'OperationStopped', $UICulture)
+            $Cmdlet.ThrowTerminatingError($errorRecord)
+        }
+        finally {
+            Restore-BsnProcessEnvironment -Snapshot $environmentBefore
+        }
+        $powerShell.Commands.Clear()
+        $powerShell.Streams.ClearStreams()
+
+        # What the session knows about the modules that export the name
+        # (Get-BsnHelpCommandModule in the worker).
+        $commandModules = @()
+        $powerShell.Commands.Clear()
+        $powerShell.Streams.ClearStreams()
+        $null = $powerShell.AddCommand($script:HelpWorkerModuleCommand).AddParameter('Name', $commandName)
+        try {
+            $commandModules = @($powerShell.Invoke())
+        }
+        catch {
+            Close-BsnHelpSession -Session $Session
+            $exception = [System.Management.Automation.RuntimeException]::new(
+                ("The help session for UI culture '{0}' failed while looking for the module of '{1}': {2}" -f $UICulture.Name, $commandName, $_.Exception.Message)
+            )
+            $errorRecord = [System.Management.Automation.ErrorRecord]::new($exception, 'BsnHelpSessionFailed', 'OperationStopped', $UICulture)
+            $Cmdlet.ThrowTerminatingError($errorRecord)
+        }
+        $powerShell.Commands.Clear()
+        $powerShell.Streams.ClearStreams()
+
+        if ($commandModules.Count -gt 0) {
+            # The instance whose help is shown: the one the caller resolves
+            # the command to. A module the caller has not loaded is the one
+            # the session loaded from the module path, which is what the
+            # caller's Get-Help would load.
+            $wantedPath = if ($callerWinnerPath) { $callerWinnerPath } else { $sessionWinnerPath }
+            $copy = Import-BsnHelpXmlCopy -Session $Session -CommandModules $commandModules -ModulePath $wantedPath -ResolvesTo $sessionWinnerPath
+        }
+    }
+
     $powerShell.Commands.Clear()
     $powerShell.Streams.ClearStreams()
     $null = $powerShell.AddCommand($workerCommand).AddParameter('UICulture', $UICulture).AddParameter('Arguments', $Arguments)
@@ -99,7 +213,7 @@ function Invoke-BsnHelpLookup {
     catch {
         # Not a failed lookup (that comes back as an error record): the
         # session itself is unusable. Throw it away and say what happened.
-        Close-BsnHelpSession -Session $session
+        Close-BsnHelpSession -Session $Session
         $exception = [System.Management.Automation.RuntimeException]::new(
             ("The help session for UI culture '{0}' failed while looking up help for '{1}': {2}" -f $UICulture.Name, $Arguments['Name'], $_.Exception.Message)
         )
@@ -108,6 +222,14 @@ function Invoke-BsnHelpLookup {
     }
 
     $powerShell.Commands.Clear()
+
+    if ($copy) {
+        # Only XML help comes out of a session that holds the help-only
+        # copy: bare syntax means the culture chain has no XML help for
+        # the command, and the caller's session has its comment-based
+        # help (Test-BsnHelpXmlResult).
+        $results = @($results | Where-Object -FilterScript { Test-BsnHelpXmlResult -HelpObject $_ })
+    }
 
     if ($results.Count -eq 0) {
         # Not found in the session, and not an error to report either: the

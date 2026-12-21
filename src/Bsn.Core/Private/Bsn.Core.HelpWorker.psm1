@@ -72,4 +72,99 @@ function Invoke-BsnHelpQuery {
     }
 }
 
-Export-ModuleMember -Function 'Invoke-BsnHelpQuery'
+<#
+    Describes the module of a command, for the XML help of a culture folder.
+
+    Get-Help prefers the comment-based help of a command over the XML
+    help it finds for it in a culture folder. The help session can get
+    around that with a copy of the module without the comment blocks
+    (Import-BsnHelpXmlCopy in Bsn.Core) - but only the session knows
+    which module a name resolves to here, and loading that module is the
+    session's job, not the caller's: a lookup must not import a module
+    into the caller's session. So the caller asks the session first.
+
+    Returns nothing for a name that is not a function of a module here
+    (an about topic, a cmdlet, a function of the caller's session only).
+    Otherwise, for every module that exports the name, an object with
+    the name of the module, its folder, the path of its root module
+    file, whether the function has comment-based help, and whether the
+    module ships an XML help file in a culture folder. That is more than
+    one module: a second folder holding a module of the same name gives
+    the session a second instance of it (Import-Module of such a folder
+    adds an instance, it does not replace one), and once the session
+    holds a help-only copy of a module, that copy exports the name too.
+    Which of them matters is not for this function to say: the caller
+    names the instance (Import-BsnHelpXmlCopy in Bsn.Core).
+
+    The modules are asked for the command, not Get-Command: from inside
+    this module's scope, Get-Command -Name -All returns one command for
+    a name that two modules export (measured on both editions). Nothing
+    is loaded and no help is resolved here. The session loads the module
+    of a name on the module path before, with Get-Command in its own
+    global scope (Invoke-BsnHelpLookup in Bsn.Core).
+
+    The name of the command, as the -Name of Get-Help gives it.
+
+    Get-BsnHelpCommandModule -Name 'Suspend-Computer'
+
+    Part of Bsn.Core. Not exported from Bsn.Core itself.
+#>
+function Get-BsnHelpCommandModule {
+    [CmdletBinding()]
+    [OutputType('pscustomobject')]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Name
+    )
+
+    if (-not $Name -or $Name -match '[\*\?\[\]]') {
+        return
+    }
+
+    $seenRoots = @{}
+    foreach ($module in @(Get-Module)) {
+        if (-not $module.ExportedCommands.ContainsKey($Name)) {
+            continue
+        }
+        $command = $module.ExportedCommands[$Name]
+        if ($command.CommandType -ne [System.Management.Automation.CommandTypes]::Function) {
+            continue
+        }
+        if ([string]::IsNullOrEmpty($module.ModuleBase) -or [string]::IsNullOrEmpty($module.Path)) {
+            continue
+        }
+        if ($seenRoots.ContainsKey($module.Path)) {
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $module.ModuleBase -PathType Container)) {
+            continue
+        }
+        $seenRoots[$module.Path] = $true
+
+        $hasCommentHelp = $false
+        if ($command.ScriptBlock -and $command.ScriptBlock.Ast) {
+            $hasCommentHelp = ($null -ne $command.ScriptBlock.Ast.GetHelpContent())
+        }
+
+        # The engine looks for the XML help in the culture folders
+        # directly below the folder of the module.
+        $hasXmlHelp = $false
+        foreach ($cultureFolder in @(Get-ChildItem -LiteralPath $module.ModuleBase -Directory -ErrorAction SilentlyContinue)) {
+            if (@(Get-ChildItem -LiteralPath $cultureFolder.FullName -File -Filter '*-Help.xml' -ErrorAction SilentlyContinue).Count -gt 0) {
+                $hasXmlHelp = $true
+                break
+            }
+        }
+
+        [pscustomobject]@{
+            ModuleName     = $module.Name
+            ModuleBase     = $module.ModuleBase
+            RootModulePath = $module.Path
+            HasCommentHelp = $hasCommentHelp
+            HasXmlHelp     = $hasXmlHelp
+        }
+    }
+}
+
+Export-ModuleMember -Function 'Invoke-BsnHelpQuery', 'Get-BsnHelpCommandModule'

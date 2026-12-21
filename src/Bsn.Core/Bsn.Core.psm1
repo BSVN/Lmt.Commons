@@ -19,6 +19,7 @@ $script:HelpWorkerPath = Join-Path -Path (Join-Path -Path $script:ModuleRoot -Ch
 # session imports the worker by its file path, so its module name is the
 # file name.
 $script:HelpWorkerCommand = 'Bsn.Core.HelpWorker\Invoke-BsnHelpQuery'
+$script:HelpWorkerModuleCommand = 'Bsn.Core.HelpWorker\Get-BsnHelpCommandModule'
 
 # Culture name -> isolated help session (see Get-BsnHelpSession).
 $script:HelpSessions = @{}
@@ -26,6 +27,12 @@ $script:HelpSessions = @{}
 # Module file path -> whether Get-Module -ListAvailable finds that very
 # file (see Get-BsnHelpMirrorModule). Cached because the lookup is slow.
 $script:HelpDiscoverableModulePath = @{}
+
+# The help-only copies of modules on disk (see New-BsnHelpXmlCopy): one
+# per module folder, shared by the help sessions of all cultures. A plain
+# array: the loader has to run in a restricted language mode too, which
+# forbids creating a generic list.
+$script:XmlCopies = @()
 
 # The language mode of THIS module's session state, which decides what its
 # statements may do. A module an administrator trusts in a restricted
@@ -47,7 +54,9 @@ foreach ($functionFile in $functionFiles) {
 
 # Every help session holds an open runspace of its own. Close them when
 # this module goes away: on Remove-Module, and on Import-Module -Force for
-# the previous instance.
+# the previous instance. The help-only copies of modules are files and go
+# with them; the copies of a process that ends without removing the module
+# are removed by the next one that makes a copy (Remove-BsnHelpXmlCopy).
 #
 # In a restricted language mode this assignment is not allowed, so it is
 # skipped. Nothing else in the loader needs it, and no help session can be

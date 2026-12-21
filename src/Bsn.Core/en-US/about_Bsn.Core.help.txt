@@ -39,15 +39,21 @@ LONG DESCRIPTION
       an .EXTERNALHELP comment and that file exists in a culture folder
       next to the script.
 
-    Comment-based help has one language. A command whose help is written
+    Comment-based help has one language, and Get-Help gives it precedence
+    over the XML help of a culture folder. A command whose help is written
     as comments in its script file, as it is in the Bsn.* modules, shows
-    the same text in every culture.
+    the same text in every culture when you ask Get-Help.
 
-    The Bsn.* modules themselves ship their about topics in a second
-    culture, Persian (fa-IR): Get-BsnHelp about_Bsn.Core -UICulture fa-IR.
-    Their command help is comment-based and therefore stays English in
-    every culture; its Persian rendering is on the online help site
-    (https://bsvn.github.io/Lmt.Commons/fa-IR/).
+    The Bsn.* modules themselves ship their help in a second culture,
+    Persian (fa-IR): their about topics, and the help of their commands as
+    XML (MAML) help files built from the Persian cmdlet pages of the
+    online help site (https://bsvn.github.io/Lmt.Commons/fa-IR/).
+    Get-BsnHelp about_Bsn.Core -UICulture fa-IR shows the one,
+    Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full the other:
+    Get-BsnHelp gets around the precedence above for a command of a module
+    that ships XML help next to the comment-based help. A command
+    documented as comments only shows its comment-based help, in every
+    culture.
 
     Tab completion offers the same for the name argument of Get-BsnHelp
     as for Get-Help: commands, script files and about topics. For
@@ -69,6 +75,14 @@ LONG DESCRIPTION
     and the help session is rebuilt when you import such a module again. A
     name the help session cannot see at all, such as a function that
     exists only in your session, is looked up in your session.
+
+    A command of a module that ships its help as XML (MAML) files in
+    culture folders next to its comment-based help, as the Bsn.* modules
+    do, is resolved in the help session against a copy of the module
+    without the comment blocks: Get-Help gives comment-based help
+    precedence, and only the copy lets the XML help of the culture
+    through. The copy is made in the temp folder, one per module for
+    every culture, and goes when Bsn.Core is removed.
 
     $PSDefaultParameterValues can give Get-BsnHelp a default language:
 

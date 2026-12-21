@@ -17,6 +17,11 @@ BeforeAll {
 AfterAll {
     [System.Threading.Thread]::CurrentThread.CurrentUICulture = $script:OriginalUICulture
     Remove-Module -Name 'BsnHelpFixture' -ErrorAction 'SilentlyContinue'
+    # The worker goes too: left in this session, it is a command of it,
+    # and two tests of the suite hold that the session that imports
+    # Bsn.Core never gets it (they run again when the suite runs twice in
+    # one process).
+    Remove-Module -Name 'Bsn.Core.HelpWorker' -ErrorAction 'SilentlyContinue'
 }
 
 Describe 'Invoke-BsnHelpQuery' {

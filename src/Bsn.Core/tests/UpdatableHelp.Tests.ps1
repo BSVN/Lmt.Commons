@@ -352,7 +352,11 @@ BeforeAll {
     function Invoke-BsnTestUpdateHelp {
         # Update-Help on the module copies, with the lab as the only module
         # path, so that installed copies of the same module are not found
-        # too. Update-Help has no common parameters, and writes its errors
+        # too. An instance of the module that is imported in this session
+        # comes before the module path, though: Update-Help would update
+        # that one and leave the lab copy as it is, whatever test file that
+        # ran before this one left imported. So the module is unloaded
+        # here. Update-Help has no common parameters, and writes its errors
         # when the command ends: only Stop turns them into errors a test can
         # catch, and Pester fails a test over an error that is not caught.
         param([string]$Modules, [string]$Module, [string[]]$UICulture, [string[]]$SourcePath)
@@ -373,6 +377,7 @@ BeforeAll {
         $ErrorActionPreference = 'Stop'
         try {
             $env:PSModulePath = $Modules
+            Remove-Module -Name $Module -Force -ErrorAction 'SilentlyContinue'
             Update-Help @update
         }
         finally {
