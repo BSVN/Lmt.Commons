@@ -23,6 +23,16 @@ BeforeAll {
     $env:PSModulePath = $script:SourceDirectory + [System.IO.Path]::PathSeparator + $env:PSModulePath
     $script:SystemManagement = Import-Module -Name (Join-Path -Path $script:SourceDirectory -ChildPath 'Bsn.SystemManagement/Bsn.SystemManagement.psd1') -Force -PassThru
 
+    # The lookups read the XML command help where Get-Help reads it: in
+    # the culture folders of the working tree's modules. It is a build
+    # output, which ./build.ps1 builds before its tasks; a tree that was
+    # never built has none, and every lookup here would show the
+    # comment-based help instead.
+    $script:GeneratedHelp = Join-Path -Path $script:SystemManagement.ModuleBase -ChildPath ($script:Persian.Name + '\Bsn.SystemManagement-Help.xml')
+    if (-not (Test-Path -LiteralPath $script:GeneratedHelp -PathType Leaf)) {
+        throw ("The XML command help is not built in the working tree ('{0}' is missing). It is a build output: run ./build.ps1 first, which builds it before its tasks, or ./tools/Build-BsnCommandHelp.ps1 by hand." -f $script:GeneratedHelp)
+    }
+
     # The lookups need a session culture that differs from the one they ask for.
     $script:OriginalUICulture = [System.Threading.Thread]::CurrentThread.CurrentUICulture
     [System.Threading.Thread]::CurrentThread.CurrentUICulture = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')

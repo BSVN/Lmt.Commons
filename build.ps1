@@ -7,6 +7,12 @@
     manifest and runs the requested task for each one. New modules are not
     created here - they are scaffolded with Plaster via tools/New-BsnModule.ps1.
 
+    Before any task, every C# interop project is compiled and the XML
+    (MAML) command help of the culture folders is built from the cmdlet
+    pages (tools/Build-BsnCommandHelp.ps1). Both are build outputs that
+    the repository does not keep: a checkout has the complete modules
+    only after a build.
+
 .EXAMPLE
     ./build.ps1 -Bootstrap
     Installs the development dependencies (Pester, PSScriptAnalyzer, Plaster).
@@ -150,6 +156,35 @@ function Invoke-ModuleCompile {
 
 # Compile every module's C# interop project before any task runs.
 Invoke-ModuleCompile
+
+function Invoke-CommandHelpBuild {
+    [CmdletBinding()]
+    param()
+
+    # The XML (MAML) command help of the culture folders
+    # (src/<Module>/<culture>/<Module>-Help.xml) is a build output, like
+    # the interop assemblies: it is not kept in the repository, and it is
+    # built here, before any task, so that Analyze, Test and Package all
+    # see the modules as they ship. Get-BsnHelp shows a command's help of
+    # a culture from these files (issue #55); without them it shows the
+    # comment-based help.
+    #
+    # tools/Build-BsnCommandHelp.ps1 derives them from the cmdlet pages of
+    # the online help (docs/<culture>/<Cmdlet>.md) and the parameters of
+    # the commands, which it reads from the modules' files: it imports no
+    # module, so nothing stays in this session for the tasks. A parameter
+    # of an English file that nothing describes fails the build here, as
+    # a broken C# project does.
+    $buildScript = Join-Path -Path $repoRoot -ChildPath 'tools/Build-BsnCommandHelp.ps1'
+    if (-not (Test-Path -LiteralPath $buildScript -PathType Leaf)) {
+        return
+    }
+
+    Write-Host '==> Building the XML command help'
+    & $buildScript -RepoRoot $repoRoot
+}
+
+Invoke-CommandHelpBuild
 
 function Get-BuildModule {
     [CmdletBinding()]

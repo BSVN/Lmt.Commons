@@ -37,7 +37,7 @@
 - [ ] No `ModuleVersion` change in any `.psd1`
 - [ ] Tests added or updated under `src/<Module>/tests/*.Tests.ps1`; no test suspends, sleeps, or reboots a real machine
 - [ ] New/changed public cmdlets ship all three doc artifacts: comment-based help, `en-US/about_*.help.txt`, and `docs/en-US/<Cmdlet>.md` - plus their `fa-IR` (Persian) counterparts: the module's `fa-IR/about_*.help.txt` in step with `en-US/`, and `docs/fa-IR/<Cmdlet>.md`
-- [ ] Cmdlet pages changed: ran `./tools/Build-BsnCommandHelp.ps1` and committed the regenerated `src/<Module>/<culture>/<Module>-Help.xml` files
+- [ ] No build output committed (`src/*/lib/`, `src/*/<culture>/*-Help.xml` are produced by `./build.ps1`; git ignores them)
 - [ ] New private helpers follow `<ApprovedVerb>-Bsn<Noun>` naming
 - [ ] `.ps1` / `.psm1` files are ASCII-only
 - [ ] C# changes (if any): warning-free for netstandard2.0; new testable logic is unit-tested in `src/Bsn.Host/tests/csharp`, ConPTY/P-Invoke code excluded from coverage stays excluded in `codecov.yml`

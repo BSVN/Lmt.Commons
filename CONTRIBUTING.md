@@ -68,6 +68,12 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   nothing failing. Use inline data, or a `BeforeAll` table walked by one
   test (see [AGENTS.md](AGENTS.md)). When tests are added, check that the
   test count rises by the number added.
+- **Helpers of a test file go into `BeforeAll`.** A function defined at
+  the top level of a test file is found neither in a test nor in
+  `AfterAll`; called from `AfterAll`, the miss fails the container with
+  every test passed. When you run Pester by hand, read its `Container
+  failed` line next to the counts of the tests (see
+  [AGENTS.md](AGENTS.md)).
 - **A rename covers text, not only identifiers.** Tests pass parameters
   to child processes and to runner scripts as strings, so after renaming
   a parameter search its old name in every file type, not only in code
@@ -90,11 +96,14 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   rest of the help.
 - **A cmdlet page is also the source of the XML (MAML) command help** that
   the module ships in its culture folders (`<culture>/<Module>-Help.xml`)
-  and that `Get-BsnHelp` shows for a culture. After you change a cmdlet
-  page, run `./tools/Build-BsnCommandHelp.ps1` and commit the files it
-  writes: a test of Bsn.Core rebuilds them and fails on every difference.
-  The build fails when a parameter of a command is described neither on
-  its English page nor in its comment-based help. A page written for the
+  and that `Get-BsnHelp` shows for a culture. Nothing of it is committed:
+  `./build.ps1` builds it into the working tree before its tasks, like
+  the compiled interop assemblies, and the help site build makes it for
+  the `Update-Help` set. So never commit a
+  `src/<Module>/<culture>/<Module>-Help.xml` (git ignores them), and run
+  `./build.ps1` before you run the tests of a module directly. The build
+  fails when a parameter of a command is described neither on its
+  English page nor in its comment-based help. A page written for the
   site is adapted for the console on the way (a table becomes a paragraph
   per row, the `Usage` section becomes the examples); the rules and their
   reasons are in [AGENTS.md](AGENTS.md).

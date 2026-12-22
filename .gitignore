@@ -430,3 +430,10 @@ FodyWeavers.xsd
 # C# interop project build outputs (src/<Module>/lib and obj are produced by dotnet build)
 src/*/lib/
 src/*/obj/
+
+# XML (MAML) command help of the culture folders, built from the cmdlet pages
+# by ./build.ps1 (tools/Build-BsnCommandHelp.ps1) before its tasks, like the
+# interop assemblies above: src/<Module>/<culture>/<Module>-Help.xml. The
+# help files of the test fixtures are sources and stay in the repository.
+src/*/*/*-Help.xml
+!src/*/tests/*-Help.xml

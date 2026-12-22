@@ -8,9 +8,16 @@
     For the Bsn.* modules that file is built from the cmdlet pages of the
     online help (docs/<culture>/<Cmdlet>.md): the page stays the source, in
     every culture it is written in, and this script derives the file from
-    it. It is run whenever a page changes; a test of Bsn.Core regenerates
-    the files and fails on every difference, so a committed file is never
-    older than its page.
+    it.
+
+    The files are build outputs and are not kept in the repository, like
+    the compiled interop assemblies (lib/). ./build.ps1 runs this script
+    into the working tree before any of its tasks, so the modules a
+    checkout has after a build are the modules that get tested and
+    packaged; the help site build runs it on the tree of a git ref before
+    it packages the updatable help (Build-BsnUpdatableHelp.ps1). A checkout
+    that was never built has no XML command help, and Get-BsnHelp shows
+    the comment-based help of a command there.
 
     What comes from where:
 
@@ -23,6 +30,22 @@
       positional, take pipeline input or wildcards, their types, aliases
       and parameter sets. The syntax of the command is generated from
       that, so it cannot drift from the code.
+
+    Which pages are a module's is what its manifest says: a page
+    documents the command it is titled after, among the functions the
+    manifest exports (FunctionsToExport; '*' or an absent list is every
+    function of the module). The functions are read once per module and
+    the pages once per culture, whatever their number.
+
+    The command is read from the module's files; the module is not
+    imported (Get-BsnCommandSignature). Positions, parameter sets and the
+    other binding facts depend on nothing but the CmdletBinding and
+    Parameter attributes, so they are had from the engine itself: each
+    function is defined once more, from those attributes alone, without
+    its body and without its types, and the engine's answer for that
+    stand-in is the engine's answer for the command. A module that cannot
+    be imported in the build that documents it (its interop assembly not
+    compiled, as on the help site's runner) is documented all the same.
 
     A page is written for the web site, not for a console, so the text is
     adapted where the two differ:
@@ -52,7 +75,8 @@
     The file gets the shape of the help PowerShell ships in its own folder
     ($PSHOME\en-US\*.dll-help.xml): the same elements, in the same order
     and namespaces. It carries nothing that changes without the pages (no
-    module version), so a release does not make the files stale.
+    module version), so the file built at a release is the file built
+    anywhere else from the same sources.
 
     Every file written is checked twice before it counts as written
     (Assert-BsnCommandHelpFile), each way measured against PowerShell
@@ -83,11 +107,15 @@
     docs/ that has cmdlet pages.
 
 .PARAMETER SourceDirectory
-    The folder holding the modules. Defaults to <RepoRoot>\src.
+    The folder holding the modules. Defaults to <RepoRoot>\src. Nothing
+    is imported from it: it is read.
 
 .PARAMETER OutputDirectory
     Writes the files under this folder instead of into the module folders
-    (<Output>\<Module>\<Culture>\<Module>-Help.xml), for tests.
+    (<Output>\<Module>\<Culture>\<Module>-Help.xml), for tests. Without it
+    the files go where Get-Help looks for them, into the culture folders
+    of the modules, and a module without a folder of a culture gets a
+    warning instead of a file.
 
 .PARAMETER PassThru
     Also returns the files that were written.
@@ -344,15 +372,225 @@ function Get-BsnHelpDescription {
 function Get-BsnPipelineInput {
     # The pipelineInput attribute as the in-box help writes it and the
     # engine prints it in the table of the parameters.
-    param([System.Management.Automation.CommandParameterInfo]$Parameter)
+    param($Parameter)
 
-    $attribute = @($Parameter.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] })[0]
-    $byValue = $attribute.ValueFromPipeline
-    $byPropertyName = $attribute.ValueFromPipelineByPropertyName
-    if ($byValue -and $byPropertyName) { return 'True (ByValue, ByPropertyName)' }
-    if ($byValue) { return 'True (ByValue)' }
-    if ($byPropertyName) { return 'True (ByPropertyName)' }
+    if ($Parameter.ValueFromPipeline -and $Parameter.ValueFromPipelineByPropertyName) { return 'True (ByValue, ByPropertyName)' }
+    if ($Parameter.ValueFromPipeline) { return 'True (ByValue)' }
+    if ($Parameter.ValueFromPipelineByPropertyName) { return 'True (ByPropertyName)' }
     return 'False'
+}
+
+function Resolve-BsnHelpTypeName {
+    # The name of a parameter's type as Get-Help states it, from the way
+    # the function writes it. The parser resolves the name as it would
+    # when the function runs - type accelerators (string, switch, int),
+    # generic forms (Nullable[timeSpan]) and full names - and answers
+    # nothing for a type that is not loaded here: a type the module
+    # defines itself (an enum) or takes from its interop assembly. Those
+    # the engine states by their name as written, and so does this
+    # (measured on both editions, against the imported module).
+    #
+    # The argument is a TypeName of the parser, as the syntax tree gives
+    # it: an ArrayTypeName for string[], a GenericTypeName for
+    # Nullable[int]. It is not typed as TypeName: the derived classes do
+    # not all convert to it.
+    param($TypeName)
+
+    $type = $TypeName.GetReflectionType()
+    if ($type) {
+        return (Get-BsnHelpTypeName -Type $type)
+    }
+    return $TypeName.FullName
+}
+
+function Get-BsnModuleFunctionDefinition {
+    # The functions a module's script files define at their top level,
+    # by name, as their syntax trees: every *.ps1 and *.psm1 under the
+    # module folder, the tests and the build outputs left out. A name
+    # defined twice fails the build: which definition the module would
+    # use depends on the order its loader reads the files in, and help
+    # must not guess.
+    #
+    # A file may start with `using module Bsn.Common`. The parser
+    # resolves that name through the module path when the file is
+    # parsed, so the folder that holds the module - where its sibling
+    # modules are - goes to the front of the path for these parses, as
+    # the loaders of the modules put it there when they run; a caller
+    # whose path holds no copy of Bsn.Common (a CI runner, the help
+    # site's build) would otherwise be told the file does not parse.
+    # The path is put back when the last file is read, however that goes.
+    param([Parameter(Mandatory = $true)][string]$ModuleBase)
+
+    $definitions = @{}
+    $moduleFolder = $ModuleBase.TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+    $prefix = $moduleFolder + [System.IO.Path]::DirectorySeparatorChar
+    $originalModulePath = $env:PSModulePath
+    $moduleContainer = Split-Path -Parent -Path $moduleFolder
+    if ($moduleContainer) {
+        $env:PSModulePath = $moduleContainer + [System.IO.Path]::PathSeparator + $env:PSModulePath
+    }
+    try {
+        # The extension is filtered here, not with -Include: on Windows
+        # PowerShell 5.1 -Include does not filter with -LiteralPath
+        # (measured: it handed back a .help.txt).
+        foreach ($file in (Get-ChildItem -LiteralPath $moduleFolder -Recurse -File | Where-Object -FilterScript { $_.Extension -in @('.ps1', '.psm1') })) {
+            # The tests and the build outputs of the module, by where they
+            # are relative to the module - not by their names in the path:
+            # a test fixture is a module of its own, under a tests folder.
+            $relative = $file.FullName.Substring($prefix.Length)
+            if ($relative -match '^(tests|obj|lib)[\\/]') {
+                continue
+            }
+
+            $tokens = $null
+            $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$parseErrors)
+            if (@($parseErrors).Count -gt 0) {
+                throw ("'{0}' does not parse, so its functions cannot be documented: {1}" -f $file.FullName, $parseErrors[0].Message)
+            }
+            foreach ($definition in $ast.FindAll({ param($node)
+                # Top level of the file: the body block of the script itself,
+                # not the body block of another function (a helper defined
+                # inside one is not a command, whatever it is called).
+                $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Parent -is [System.Management.Automation.Language.NamedBlockAst] -and
+                    $node.Parent.Parent -is [System.Management.Automation.Language.ScriptBlockAst] -and
+                    $node.Parent.Parent.Parent -isnot [System.Management.Automation.Language.FunctionDefinitionAst]
+            }, $true)) {
+                if ($definitions.ContainsKey($definition.Name)) {
+                    throw ("'{0}' defines '{1}' twice: '{2}' and '{3}'. Take one out, or document neither." -f $ModuleBase, $definition.Name, $definitions[$definition.Name].Extent.File, $file.FullName)
+                }
+                $definitions[$definition.Name] = $definition
+            }
+        }
+    }
+    finally {
+        $env:PSModulePath = $originalModulePath
+    }
+    return $definitions
+}
+
+function Get-BsnProbeCommand {
+    # A stand-in for a function, for the engine to state the binding
+    # facts of its parameters: the same CmdletBinding and Parameter
+    # attributes, in the same order, with every other attribute, every
+    # type and the whole body left out. What the engine says about a
+    # parameter's position, parameter set, requirement and pipeline input
+    # comes from those attributes alone, so it is the same for the stand-in
+    # as for the function. Defined in a scope of its own that ends with
+    # this function; the CommandInfo it leaves behind keeps the answers.
+    param([Parameter(Mandatory = $true)][System.Management.Automation.Language.FunctionDefinitionAst]$Definition)
+
+    $bindingAttributes = @()
+    $parameterTexts = @()
+    $paramBlock = $Definition.Body.ParamBlock
+    if ($paramBlock) {
+        $bindingAttributes = @($paramBlock.Attributes |
+            Where-Object -FilterScript { $_.TypeName.Name -eq 'CmdletBinding' } |
+            ForEach-Object -Process { $_.Extent.Text })
+        foreach ($parameter in $paramBlock.Parameters) {
+            $kept = @($parameter.Attributes |
+                Where-Object -FilterScript { -not ($_ -is [System.Management.Automation.Language.TypeConstraintAst]) -and ($_.TypeName.Name -replace 'Attribute$', '') -in @('Parameter', 'Alias', 'SupportsWildcards') } |
+                ForEach-Object -Process { $_.Extent.Text })
+            # [object] for every parameter: the type is read from the
+            # function (Resolve-BsnHelpTypeName) and plays no part in binding.
+            $parameterTexts += ((@($kept) + '[object]') -join ' ') + ' $' + $parameter.Name.VariablePath.UserPath
+        }
+    }
+
+    $text = 'function __BsnCommandSignatureProbe {' + "`n"
+    foreach ($attribute in $bindingAttributes) {
+        $text += '    ' + $attribute + "`n"
+    }
+    if ($paramBlock) {
+        $text += '    param(' + "`n"
+        $text += @($parameterTexts | ForEach-Object -Process { '        ' + $_ }) -join ",`n"
+        $text += "`n    )`n"
+    }
+    $text += '}' + "`n"
+
+    return & {
+        # Dot-sourced into this scope: the function is gone when the scope ends.
+        . ([scriptblock]::Create($text))
+        Get-Command -Name '__BsnCommandSignatureProbe' -CommandType Function
+    }
+}
+
+function Get-BsnCommandSignature {
+    # What the engine states about the parameters of a module's commands,
+    # read from the module's files. The module is not imported: the help
+    # is built where a module may not be loadable (the help site's runner
+    # has no compiled interop assemblies), and importing a module runs its
+    # loader, which a documentation build has no business doing.
+    #
+    # For every name asked for, an object shaped for New-BsnCommandHelp:
+    #   Name, Definition (the function's syntax tree, for its
+    #   comment-based help), and ParameterSets, each with its Parameters -
+    #   Name, IsMandatory, Position, Aliases, SupportsWildcards,
+    #   ValueFromPipeline, ValueFromPipelineByPropertyName, TypeName
+    #   (as Get-Help states it), IsArray.
+    #
+    # A name the module's files do not define fails the build: a manifest
+    # that exports a function nobody wrote is a defect, not a page to skip.
+    param(
+        [Parameter(Mandatory = $true)][string]$ModuleBase,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$FunctionName
+    )
+
+    $definitions = Get-BsnModuleFunctionDefinition -ModuleBase $ModuleBase
+    foreach ($name in $FunctionName) {
+        $definition = $definitions[$name]
+        if (-not $definition) {
+            throw ("'{0}' exports the function '{1}', which none of its script files defines." -f $ModuleBase, $name)
+        }
+
+        # The type of every parameter, by name, as the function writes it.
+        $typeNames = @{}
+        if ($definition.Body.ParamBlock) {
+            foreach ($parameter in $definition.Body.ParamBlock.Parameters) {
+                $constraint = @($parameter.Attributes | Where-Object -FilterScript { $_ -is [System.Management.Automation.Language.TypeConstraintAst] })[0]
+                $typeNames[$parameter.Name.VariablePath.UserPath] = if ($constraint) { Resolve-BsnHelpTypeName -TypeName $constraint.TypeName } else { 'System.Object' }
+            }
+        }
+
+        $probe = Get-BsnProbeCommand -Definition $definition
+        $parameterSets = @(
+            foreach ($parameterSet in $probe.ParameterSets) {
+                $parameters = @(
+                    foreach ($parameterInfo in $parameterSet.Parameters) {
+                        $attribute = @($parameterInfo.Attributes | Where-Object -FilterScript { $_ -is [System.Management.Automation.ParameterAttribute] })[0]
+                        $typeName = $typeNames[$parameterInfo.Name]
+                        if (-not $typeName) {
+                            # Not a parameter of the function: one the engine
+                            # adds (a common parameter, -WhatIf, -Confirm).
+                            $typeName = Get-BsnHelpTypeName -Type $parameterInfo.ParameterType
+                        }
+                        [pscustomobject]@{
+                            Name                            = $parameterInfo.Name
+                            IsMandatory                     = $parameterInfo.IsMandatory
+                            Position                        = $parameterInfo.Position
+                            Aliases                         = @($parameterInfo.Aliases)
+                            SupportsWildcards               = $parameterInfo.SupportsWildcards
+                            ValueFromPipeline               = [bool]$attribute.ValueFromPipeline
+                            ValueFromPipelineByPropertyName = [bool]$attribute.ValueFromPipelineByPropertyName
+                            TypeName                        = $typeName
+                            IsArray                         = $typeName.EndsWith('[]')
+                        }
+                    }
+                )
+                [pscustomobject]@{
+                    Name       = $parameterSet.Name
+                    Parameters = $parameters
+                }
+            }
+        )
+
+        [pscustomobject]@{
+            Name          = $name
+            Definition    = $definition
+            ParameterSets = $parameterSets
+        }
+    }
 }
 
 function Get-BsnHelpTypeName {
@@ -384,17 +622,17 @@ function New-BsnParameterElement {
     # and its description, as the in-box help writes it.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Builds a string and returns it; nothing is changed.')]
     param(
-        [System.Management.Automation.CommandParameterInfo]$Parameter,
+        [Parameter(Mandatory = $true)][pscustomobject]$Parameter,
         [string[]]$Description,
         [int]$Indent = 0
     )
 
     $builder = New-Object System.Text.StringBuilder
-    $type = Get-BsnHelpTypeName -Type $Parameter.ParameterType
+    $type = $Parameter.TypeName
     $required = ([bool]$Parameter.IsMandatory).ToString().ToLowerInvariant()
-    $variableLength = if ($Parameter.ParameterType.IsArray) { 'true' } else { 'false' }
+    $variableLength = if ($Parameter.IsArray) { 'true' } else { 'false' }
     $position = if ($Parameter.Position -ge 0) { [string]$Parameter.Position } else { 'named' }
-    $aliases = if ($Parameter.Aliases.Count -gt 0) { ($Parameter.Aliases -join ',') } else { 'none' }
+    $aliases = if (@($Parameter.Aliases).Count -gt 0) { (@($Parameter.Aliases) -join ',') } else { 'none' }
     $attributes = 'required="{0}" variableLength="{1}" globbing="{2}" pipelineInput="{3}" position="{4}" aliases="{5}"' -f (
         $required, $variableLength, ([bool]$Parameter.SupportsWildcards).ToString().ToLowerInvariant(), (Get-BsnPipelineInput -Parameter $Parameter), $position, $aliases
     )
@@ -419,14 +657,15 @@ function New-BsnParameterElement {
 
 function Get-BsnCommentParameterDescription {
     # The description the comment-based help of a function gives a
-    # parameter: the text of its .PARAMETER, as paragraphs. The engine
-    # keeps the texts in a dictionary whose keys are the names in upper
-    # case behind a comparer that minds the case, so the name is found
-    # by comparing the keys, not by looking the name up.
-    param([System.Management.Automation.CommandInfo]$Command, [string]$Name)
+    # parameter: the text of its .PARAMETER, as paragraphs, read from the
+    # function's syntax tree. The engine keeps the texts in a dictionary
+    # whose keys are the names in upper case behind a comparer that minds
+    # the case, so the name is found by comparing the keys, not by looking
+    # the name up.
+    param([System.Management.Automation.Language.FunctionDefinitionAst]$Definition, [string]$Name)
 
-    if (-not $Command.ScriptBlock -or -not $Command.ScriptBlock.Ast) { return @() }
-    $help = $Command.ScriptBlock.Ast.GetHelpContent()
+    if (-not $Definition) { return @() }
+    $help = $Definition.GetHelpContent()
     if (-not $help) { return @() }
     $text = $null
     foreach ($key in $help.Parameters.Keys) {
@@ -467,7 +706,7 @@ function New-BsnCommandHelp {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Builds a string and returns it; nothing is changed.')]
     param(
         $Page,
-        [System.Management.Automation.CommandInfo]$Command,
+        [Parameter(Mandatory = $true)][pscustomobject]$Command,
         [string]$Culture,
         [switch]$EveryParameterDescribed
     )
@@ -632,7 +871,7 @@ function New-BsnCommandHelp {
             $descriptions[$parameter.Name] = @($parameters[$parameter.Name])
         }
         elseif ($Culture -eq 'en-US') {
-            $descriptions[$parameter.Name] = @(Get-BsnCommentParameterDescription -Command $Command -Name $parameter.Name)
+            $descriptions[$parameter.Name] = @(Get-BsnCommentParameterDescription -Definition $Command.Definition -Name $parameter.Name)
         }
         if ($descriptions[$parameter.Name].Count -eq 0 -and $strings.ParameterDescriptions.ContainsKey($parameter.Name)) {
             $descriptions[$parameter.Name] = @($strings.ParameterDescriptions[$parameter.Name])
@@ -986,59 +1225,82 @@ if ($MyInvocation.InvocationName -ne '.') {
         $null = Get-BsnCommandHelpWording -Culture $cultureName
     }
 
-    # The modules' commands are read from the modules themselves; make the
-    # repository's modules resolvable for the RequiredModules of the manifests.
-    $previousModulePath = $env:PSModulePath
-    $env:PSModulePath = $SourceDirectory + [System.IO.Path]::PathSeparator + $env:PSModulePath
+    # The modules' commands are read from the modules' files (nothing is
+    # imported) and the pages from docs/.
     $written = New-Object System.Collections.Generic.List[object]
-    try {
-        $utf8 = New-Object System.Text.UTF8Encoding($true)
-        foreach ($moduleDirectory in (Get-ChildItem -LiteralPath $SourceDirectory -Directory | Sort-Object -Property Name)) {
-            $manifestPath = Join-Path -Path $moduleDirectory.FullName -ChildPath ($moduleDirectory.Name + '.psd1')
-            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { continue }
-            $module = Import-Module -Name $manifestPath -Force -PassThru -ErrorAction Stop
+    $utf8 = New-Object System.Text.UTF8Encoding($true)
+    foreach ($moduleDirectory in (Get-ChildItem -LiteralPath $SourceDirectory -Directory | Sort-Object -Property Name)) {
+        $manifestPath = Join-Path -Path $moduleDirectory.FullName -ChildPath ($moduleDirectory.Name + '.psd1')
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { continue }
 
-            foreach ($cultureName in $Culture) {
-                $cultureDirectory = Join-Path -Path $docsDirectory -ChildPath $cultureName
-                if (-not (Test-Path -LiteralPath $cultureDirectory)) { continue }
+        # What the module exports decides which pages get a command: the
+        # manifest says so when it lists functions; a manifest that lists
+        # none, or '*', exports every function of the module.
+        $exported = @((Import-PowerShellDataFile -LiteralPath $manifestPath).FunctionsToExport)
+        if ($exported.Count -eq 0 -or $exported -contains '*') {
+            $exported = @((Get-BsnModuleFunctionDefinition -ModuleBase $moduleDirectory.FullName).Keys | Sort-Object)
+        }
 
-                $elements = New-Object System.Text.StringBuilder
+        # The pages that document a command of this module, by culture,
+        # in the order of their files. A page documents the command it is
+        # titled after. They are read once here, and the commands they
+        # document are read from the module's files once too - not once
+        # per page and culture.
+        $pages = @{}
+        foreach ($cultureName in $Culture) {
+            $cultureDirectory = Join-Path -Path $docsDirectory -ChildPath $cultureName
+            if (-not (Test-Path -LiteralPath $cultureDirectory)) { continue }
+
+            $pages[$cultureName] = @(
                 foreach ($pageFile in (Get-ChildItem -LiteralPath $cultureDirectory -File -Filter '*.md' | Sort-Object -Property Name)) {
                     $page = Read-BsnHelpPage -Path $pageFile.FullName
-                    $command = @($module.ExportedCommands.Values | Where-Object { $_.Name -eq $page.Title })[0]
-                    if (-not $command) { continue }
-                    Write-Verbose -Message ("{0} ({1}): {2}" -f $module.Name, $cultureName, $page.Title)
-                    $null = $elements.Append((New-BsnCommandHelp -Page $page -Command $command -Culture $cultureName -EveryParameterDescribed:($cultureName -eq 'en-US')))
+                    if ($exported -contains $page.Title) { $page }
                 }
+            )
+        }
 
-                if ($elements.Length -eq 0) { continue }
-
-                if ($OutputDirectory) {
-                    $targetDirectory = Join-Path -Path (Join-Path -Path $OutputDirectory -ChildPath $module.Name) -ChildPath $cultureName
-                }
-                else {
-                    $targetDirectory = Join-Path -Path $moduleDirectory.FullName -ChildPath $cultureName
-                    if (-not (Test-Path -LiteralPath $targetDirectory)) {
-                        # The module has no folder of this culture: the page
-                        # cannot be shipped. A module folder is created only
-                        # together with its about topic (see CONTRIBUTING).
-                        Write-Warning -Message ("{0} has no {1} folder; its {1} cmdlet pages are not written." -f $module.Name, $cultureName)
-                        continue
-                    }
-                }
-                $null = New-Item -ItemType Directory -Path $targetDirectory -Force
-
-                $targetPath = Join-Path -Path $targetDirectory -ChildPath ($module.Name + '-Help.xml')
-                $text = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<helpItems schema=`"maml`" xmlns=`"" + $script:MamlNamespace + "`">`n" + $elements.ToString() + "</helpItems>`n"
-                [System.IO.File]::WriteAllText($targetPath, $text, $utf8)
-                Assert-BsnCommandHelpFile -Path $targetPath
-                $written.Add((Get-Item -LiteralPath $targetPath))
-                Write-Host ("==> {0} ({1}): command help -> {2}" -f $module.Name, $cultureName, $targetPath)
+        $signatures = @{}
+        $documented = @($pages.Values | ForEach-Object -Process { $_ } | ForEach-Object -Process { $_.Title } | Sort-Object -Unique)
+        if ($documented.Count -gt 0) {
+            foreach ($signature in @(Get-BsnCommandSignature -ModuleBase $moduleDirectory.FullName -FunctionName $documented)) {
+                $signatures[$signature.Name] = $signature
             }
         }
-    }
-    finally {
-        $env:PSModulePath = $previousModulePath
+
+        foreach ($cultureName in $Culture) {
+            if (-not $pages.ContainsKey($cultureName)) { continue }
+
+            $elements = New-Object System.Text.StringBuilder
+            foreach ($page in $pages[$cultureName]) {
+                $command = $signatures[$page.Title]
+                Write-Verbose -Message ("{0} ({1}): {2}" -f $moduleDirectory.Name, $cultureName, $page.Title)
+                $null = $elements.Append((New-BsnCommandHelp -Page $page -Command $command -Culture $cultureName -EveryParameterDescribed:($cultureName -eq 'en-US')))
+            }
+
+            if ($elements.Length -eq 0) { continue }
+
+            if ($OutputDirectory) {
+                $targetDirectory = Join-Path -Path (Join-Path -Path $OutputDirectory -ChildPath $moduleDirectory.Name) -ChildPath $cultureName
+            }
+            else {
+                $targetDirectory = Join-Path -Path $moduleDirectory.FullName -ChildPath $cultureName
+                if (-not (Test-Path -LiteralPath $targetDirectory)) {
+                    # The module has no folder of this culture: the page
+                    # cannot be shipped. A module folder is created only
+                    # together with its about topic (see CONTRIBUTING).
+                    Write-Warning -Message ("{0} has no {1} folder; its {1} cmdlet pages are not written." -f $moduleDirectory.Name, $cultureName)
+                    continue
+                }
+            }
+            $null = New-Item -ItemType Directory -Path $targetDirectory -Force
+
+            $targetPath = Join-Path -Path $targetDirectory -ChildPath ($moduleDirectory.Name + '-Help.xml')
+            $text = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<helpItems schema=`"maml`" xmlns=`"" + $script:MamlNamespace + "`">`n" + $elements.ToString() + "</helpItems>`n"
+            [System.IO.File]::WriteAllText($targetPath, $text, $utf8)
+            Assert-BsnCommandHelpFile -Path $targetPath
+            $written.Add((Get-Item -LiteralPath $targetPath))
+            Write-Host ("==> {0} ({1}): command help -> {2}" -f $moduleDirectory.Name, $cultureName, $targetPath)
+        }
     }
 
     if ($PassThru) {

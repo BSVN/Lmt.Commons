@@ -1,6 +1,11 @@
 BeforeAll {
     $moduleRoot = Split-Path -Parent -Path $PSScriptRoot
     $script:ManifestPath = Join-Path -Path $moduleRoot -ChildPath 'Bsn.Core.psd1'
+    # What the session has loaded when this file starts. It is put back
+    # at the end (AfterAll): Update-Help loads the module it installs help
+    # for, and a module left imported here is one a later test file
+    # resolves its commands to, instead of the copy that test made.
+    $script:ModulesBefore = @(Get-Module | ForEach-Object -Process { $_.Name + '|' + $_.ModuleBase })
     Import-Module -Name $script:ManifestPath -Force -ErrorAction 'Stop'
 
     # Update-Help and Save-Help download a module's help from the internet
@@ -273,6 +278,34 @@ BeforeAll {
         }
     }
 
+    function Initialize-BsnTestRefRepository {
+        # A git repository of the test's own with one commit, holding the
+        # fixture module and a tools/Build-BsnCommandHelp.ps1 that fails:
+        # a ref whose command help cannot be built. With
+        # -WithCommandHelp the English culture folder of the module holds
+        # a command help file at the ref, as the commits did that kept the
+        # generated files. Returns the path of the repository; HEAD is
+        # the commit.
+        param([string]$Path, [string]$HelpUriBase, [switch]$WithCommandHelp)
+
+        $fixture = Initialize-BsnTestHelpFixture -Path (Join-Path -Path $Path -ChildPath 'src') -HelpUriBase $HelpUriBase
+        if ($WithCommandHelp) {
+            $helpFile = Join-Path -Path (Join-Path -Path $fixture.Path -ChildPath $script:EnglishCulture) -ChildPath ($fixture.Name + '-Help.xml')
+            [System.IO.File]::WriteAllText($helpFile, "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<helpItems schema=`"maml`" />`n", (New-Object System.Text.UTF8Encoding($false)))
+        }
+        $null = New-Item -ItemType Directory -Path (Join-Path -Path $Path -ChildPath 'tools') -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $Path -ChildPath 'tools/Build-BsnCommandHelp.ps1'), "throw 'the command help of this ref does not build'`n", (New-Object System.Text.UTF8Encoding($false)))
+
+        git -C $Path -c init.defaultBranch=main init -q
+        # No line-ending conversion for the add: with autocrlf set
+        # machine-wide, git warns on stderr for every file it converts.
+        git -C $Path -c core.autocrlf=false add -A
+        # Nothing of the machine's git configuration is wanted here: no
+        # identity of the user, and no signature, which may be enforced.
+        git -C $Path -c user.name=Pester -c user.email=pester@example.invalid -c commit.gpgsign=false commit -q -m 'fixture'
+        return $Path
+    }
+
     function Open-BsnTestHelpServer {
         # Serves a directory over HTTP on localhost from a runspace of its
         # own, and records every request. Listening on http://localhost:<port>/
@@ -385,10 +418,29 @@ BeforeAll {
             $env:PSModulePath = $original
         }
     }
+
+    function Invoke-BsnTestModuleCleanup {
+        # Removes every module this file loaded (AfterAll): the session is
+        # left as this file found it, Bsn.Core excepted. Defined here, in
+        # BeforeAll, like every helper of the file: AfterAll runs in the
+        # scope BeforeAll ran in, and finds what BeforeAll defined. A
+        # function defined at the top level of the file is found neither
+        # there nor in a test (measured on Pester 5.9.1), and from
+        # AfterAll that miss fails the container with every test passed.
+        foreach ($module in @(Get-Module)) {
+            if ($module.Name -eq 'Bsn.Core') {
+                continue
+            }
+            if ($script:ModulesBefore -notcontains ($module.Name + '|' + $module.ModuleBase)) {
+                Remove-Module -ModuleInfo $module -Force -ErrorAction 'SilentlyContinue'
+            }
+        }
+    }
 }
 
 AfterAll {
     $env:PSModulePath = $script:OriginalModulePath
+    Invoke-BsnTestModuleCleanup
 }
 
 Describe 'The updatable help location of the modules' {
@@ -585,9 +637,16 @@ Describe 'The updatable help set built from the working tree' {
         }
     }
 
-    It 'reads the committed tree from a git ref, as the Docs workflow does for a release tag' {
+    It 'reads the committed tree from a git ref, as the Docs workflow does for a release tag, and builds the command help of the ref there' {
         $directory = Join-Path -Path $TestDrive -ChildPath 'help-ref'
+        $temporaryBefore = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'bsn-updatable-help-*' | ForEach-Object -Process { $_.FullName })
         $files = @(& $script:BuildScript -Ref 'HEAD' -RepoRoot $script:RepositoryRoot -OutputDir $directory 6>$null)
+
+        # Nothing of the extracted tree stays in the temp folder: the
+        # archive the ref comes in lies next to the tree, and removing
+        # the tree alone used to leave it there, one folder per run.
+        @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'bsn-updatable-help-*' | Where-Object -FilterScript { $temporaryBefore -notcontains $_.FullName }) |
+            Should -BeNullOrEmpty -Because 'the build removes the whole tree it extracts a ref into'
 
         $committed = @(git -C $script:RepositoryRoot ls-tree -r --name-only HEAD -- src | Where-Object { $_ -match '^src/[^/]+/[^/]+\.psd1$' })
         @($files | Where-Object { $_.Name -like '*_HelpInfo.xml' }).Count | Should -Be $committed.Count -Because 'one HelpInfo XML per module at the ref'
@@ -605,6 +664,72 @@ Describe 'The updatable help set built from the working tree' {
         $committedTopic = (git -C $script:RepositoryRoot show 'HEAD:src/Bsn.SystemManagement/en-US/about_Bsn.SystemManagement.help.txt') -join "`n"
         $packagedTopic = [System.Text.Encoding]::UTF8.GetString((Get-BsnTestCabinetEntryContent -Cabinet $cabinet -Entry $entry)) -replace "`r`n", "`n"
         $packagedTopic.TrimEnd() | Should -Be $committedTopic.TrimEnd() -Because 'the package of a release must hold the help of that release'
+
+        # The XML command help is a build output the repository does not
+        # keep: the ref's own build makes it in the extracted tree, and
+        # the package holds it with the about topics - without a compiled
+        # interop assembly anywhere, as on the help site's runner.
+        @($committed | Where-Object { $_ -match '-Help\.xml$' }).Count | Should -Be 0 -Because 'no XML command help is committed'
+        $helpEntry = @($cabinet.Entries | Where-Object { $_.Name -eq 'Bsn.SystemManagement-Help.xml' })[0]
+        $helpEntry | Should -Not -BeNullOrEmpty -Because 'the command help of the culture is in the package'
+        $packagedHelp = [System.Text.Encoding]::UTF8.GetString((Get-BsnTestCabinetEntryContent -Cabinet $cabinet -Entry $helpEntry))
+        $packagedHelp | Should -BeLike '*<command:name>Suspend-Computer</command:name>*'
+
+        # Every module with cmdlet pages, in both cultures.
+        $withPages = @(
+            foreach ($page in @(git -C $script:RepositoryRoot ls-tree -r --name-only HEAD -- docs/en-US)) {
+                if ($page -match '^docs/en-US/([^/]+)\.md$') {
+                    $command = $Matches[1]
+                    foreach ($manifest in $committed) {
+                        $module = ($manifest -split '/')[1]
+                        if (@(git -C $script:RepositoryRoot show ('HEAD:' + $manifest)) -match "'$command'") {
+                            $module
+                        }
+                    }
+                }
+            }
+        ) | Sort-Object -Unique
+        $withPages.Count | Should -BeGreaterThan 0
+        foreach ($module in $withPages) {
+            foreach ($culture in $script:EnglishCulture, $script:PersianCulture) {
+                $package = @($files | Where-Object { $_.Name -like ('{0}_*_{1}_HelpContent.cab' -f $module, $culture) })[0]
+                $package | Should -Not -BeNullOrEmpty -Because ("{0} ships a {1} folder, so it ships a package", $module, $culture)
+                $entries = @(Read-BsnTestCabinet -Path $package.FullName).Entries | ForEach-Object -Process { $_.Name } | Sort-Object
+                $entries | Should -Contain ($module + '-Help.xml') -Because ("the command help of {0} in {1}" -f $module, $culture)
+            }
+        }
+    }
+
+    It 'fails on a ref whose command help does not build, and leaves nothing of its tree behind' {
+        # A release tag cut from a tree whose help cannot be built (the
+        # help site's runner has no interop assembly) must stop the Docs
+        # build, not publish a set without the command help; and the tree
+        # it was extracted into must go like one that was packaged.
+        $uriBase = 'https://example.invalid/help/'
+        $repository = Initialize-BsnTestRefRepository -Path (Join-Path -Path $TestDrive -ChildPath 'broken-repo') -HelpUriBase $uriBase
+
+        $temporaryBefore = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'bsn-updatable-help-*' | ForEach-Object -Process { $_.FullName })
+        { & $script:BuildScript -Ref 'HEAD' -RepoRoot $repository -HelpUriBase $uriBase -OutputDir (Join-Path -Path $TestDrive -ChildPath 'broken-out') 6>$null } |
+            Should -Throw -ExpectedMessage '*the command help of this ref does not build*'
+        Test-Path -LiteralPath (Join-Path -Path $TestDrive -ChildPath 'broken-out') | Should -BeFalse -Because 'nothing is written of a set that cannot be complete'
+        @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'bsn-updatable-help-*' | Where-Object -FilterScript { $temporaryBefore -notcontains $_.FullName }) |
+            Should -BeNullOrEmpty -Because 'the tree of the ref is removed when its command help fails'
+    }
+
+    It 'packages a ref that keeps its command help in the culture folders as it is, running no generator' {
+        # The commits that kept the generated files (#59, until the build
+        # made them) also carry a generator that imports the modules. A
+        # release tag may be cut there: the help site's runner cannot run
+        # that generator, and need not - the files are in the tree.
+        $uriBase = 'https://example.invalid/help/'
+        $repository = Initialize-BsnTestRefRepository -Path (Join-Path -Path $TestDrive -ChildPath 'keeping-repo') -HelpUriBase $uriBase -WithCommandHelp
+        $output = Join-Path -Path $TestDrive -ChildPath 'keeping-out'
+
+        $files = @(& $script:BuildScript -Ref 'HEAD' -RepoRoot $repository -HelpUriBase $uriBase -OutputDir $output 6>$null)
+        $package = @($files | Where-Object { $_.Name -like ('*_{0}_HelpContent.cab' -f $script:EnglishCulture) })[0]
+        $package | Should -Not -BeNullOrEmpty
+        $entries = @(Read-BsnTestCabinet -Path $package.FullName).Entries | ForEach-Object -Process { $_.Name }
+        $entries | Should -Contain 'BsnHelpUpdateFixture-Help.xml' -Because 'the command help the ref keeps is what the package holds'
     }
 
     It 'refuses a file that Update-Help would refuse' {

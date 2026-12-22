@@ -416,6 +416,22 @@ before:
     the pull request gate packages HEAD there to exercise the tooling.
     Nothing is published by hand, and a module on the Gallery supports
     `Update-Help` only from the release that ships the key.
+  - By git ref (the default, `-Ref`), the tool extracts the manifests and
+    culture folders of the ref and, unless they already hold the XML
+    command help, the sources too (`src`, `docs`, the generator with its
+    strings) as well, and runs the ref's own
+    `tools/Build-BsnCommandHelp.ps1` in the extracted tree before
+    packaging. That is why the generator imports no module: this runs on
+    the help-site runner, which has no compiled interop assembly. Two
+    kinds of ref are packaged as they are, nothing built: one without
+    the script (a tag older than the command help), and one that holds
+    the help in its culture folders already - the commits of #59 up to
+    the change that made the files build outputs, whose generator
+    imports the modules. A release tag may be cut there, and the site
+    build packages the stable tag with the tooling of `main`: without
+    that rule it would fail on every build until a newer tag existed.
+    `-SourceDirectory` packages a folder as it is on disk: run
+    `./build.ps1` first to have the command help in it.
   - The cabinet is written in PowerShell (an uncompressed MS-CAB: one
     folder, data blocks of at most 32768 bytes). The cabinet API of
     Windows verifies the checksum of every block and reads a block with a
@@ -477,14 +493,58 @@ before:
   - `TabExpansion2` is the oracle and the API: PSReadLine and the other
     hosts build on it. A real terminal (tmux with PSReadLine on Linux)
     confirmed the steps of the report: `Get-BsnHelp Sus` + Tab completes.
-- XML command help of the culture folders (issue #55): every module ships
-  `<culture>/<Module>-Help.xml`, built from the cmdlet pages of the online
-  help by `tools/Build-BsnCommandHelp.ps1` (for `en-US` and `fa-IR`);
-  `src/Bsn.Core/tests/CommandHelp.Tests.ps1` rebuilds them and fails on
-  every difference, so the build runs whenever a cmdlet page changes.
+- XML command help of the culture folders (issue #55): `<culture>/<Module>-Help.xml`
+  is built from the cmdlet pages of the online help by
+  `tools/Build-BsnCommandHelp.ps1` (for `en-US` and `fa-IR`). It is a
+  build output, like `lib/`: nothing of it is in the repository
+  (`.gitignore`). `./build.ps1` runs the script into the working tree
+  before any task, so the modules that get tested and packaged have it,
+  and `Build-BsnUpdatableHelp.ps1 -Ref` runs the copy of a git ref in the
+  tree it extracts, so the `Update-Help` set has it. A checkout that was
+  never built has none, and `Get-BsnHelp` shows comment-based help
+  there. (PR #59 committed the eight files first: 7,138 of its 10,961
+  lines were generated XML. The maintainer chose generation at
+  packaging; do not put build outputs back into git.)
   `Get-BsnHelp` shows these files where native `Get-Help` shows the
   comment-based help, which it gives precedence in every lookup. The
   rules, each measured on Windows PowerShell 5.1, PowerShell 7 and Linux:
+  - The script reads the modules' files and imports no module
+    (`Get-BsnCommandSignature`). It has to: the help-site runner has no
+    compiled interop assembly, and importing Bsn.Host there fails ("The
+    interop assembly is missing"). The binding facts of a parameter
+    (position, parameter set, mandatory, pipeline input) come from the
+    engine itself: each function is defined once more as a stand-in with
+    its CmdletBinding, Parameter, Alias and SupportsWildcards attributes
+    and nothing else - no type, no body, no other attribute, which would
+    need the module's types at compile time - and the engine's statements
+    about the stand-in are its statements about the function. Types come
+    from the parser (`TypeName.GetReflectionType()`; `$null` for a type
+    of the module itself, which the engine then states by its name as
+    written). A test holds the signature against the engine's statements
+    for every command of the repository and, on a module of the test's
+    own, against attribute shapes the repository does not use yet.
+  - A file that starts with `using module Bsn.Common`
+    (`Bsn.Host/Private/Enter-BsnPlayerChrome.ps1`) resolves the module
+    through the module path when the file is PARSED, so the reader puts
+    the folder that holds the modules on the path for its parses
+    (`Get-BsnModuleFunctionDefinition`) and takes it off again; nothing
+    is loaded by that (measured on Windows PowerShell 5.1, PowerShell 7
+    and Linux: with the path set, no module appears in `Get-Module`;
+    without it, every engine answers "Could not find the module"). On a
+    machine with the gallery copy of Bsn.Common on its path the build
+    passed without that, by accident; in WSL it failed on that file with
+    "does not parse", as it would have on every CI runner. A test runs
+    the build in a fresh process whose module path holds the engine's
+    own modules only, which fails without the rule on any machine.
+  - Windows PowerShell 5.1: `Get-ChildItem -LiteralPath <dir> -Recurse
+    -Include *.ps1` does not filter (it returned a `.help.txt`), so
+    extensions are filtered in code. `ArrayTypeName` (for `string[]`)
+    does not convert to `[TypeName]`: a parameter taking one is untyped.
+  - `CommandParameterInfo.SupportsWildcards` is `$null` on both editions
+    with and without `[SupportsWildcards()]`: globbing prints `false`.
+  - A test file that needs the XML help where `Get-Help` reads it
+    (`Get-BsnHelp.XmlHelp.Tests.ps1`) fails in `BeforeAll` with the way
+    out when the working tree was never built.
   - The script is ASCII-only like every script of the repository, with its
     Persian strings (the section titles of the pages, the sentences for
     `-WhatIf` and `-Confirm`) in `Build-BsnCommandHelp.strings.json` next
@@ -615,6 +675,19 @@ before:
   exposed the first occurrence (a "tested" function at 0% coverage); when
   tests are added, also check that each runner's test count rises by the
   number added.
+- A helper of a test file is defined inside `BeforeAll`, never at the top
+  level of the file. Measured on Pester 5.9.1 on both editions: a
+  function defined at the top level is found neither in a test nor in
+  `AfterAll` (nor is a `$script:` variable assigned there), while what
+  `BeforeAll` defines is found in both - `AfterAll` runs in the scope
+  `BeforeAll` ran in. Called from `AfterAll`, the miss fails the
+  CONTAINER with every test passed: `FailedCount` is 0,
+  `FailedContainersCount` is 1, and the container's one error record is
+  a null, so the result object says nothing of the cause (Pester's own
+  output prints `Container failed: 1`). Find it by writing the error to
+  a file from the `AfterAll` (host output is swallowed at `None`), and
+  read `FailedContainersCount` next to the counts of the tests whenever
+  Pester is run by hand.
 - `ConsoleKeyInfo` test data: the constructor takes three booleans (shift,
   alt, control), not a `ConsoleModifiers` value, and modifier flags must be
   resolved by name (`ConsoleModifiers` is Alt = 1, Shift = 2, Control = 4).
@@ -639,6 +712,24 @@ before:
   no hang), and measure the margin over a few hundred iterations before
   trusting a timing test: at a 4 % failure rate, five clean runs in a
   row are the normal outcome.
+- A Windows PowerShell 5.1 child process started with `Start-Process`
+  from PowerShell 7 inherits the module path of PowerShell 7 (measured,
+  side by side with the call operator `& powershell.exe`, for which
+  PowerShell 7 builds the child's own path). Under that path 5.1 does
+  not find the script functions of its own Microsoft.PowerShell.Utility
+  (`Import-PowerShellDataFile` is "not recognized" while compiled
+  cmdlets still work), and the user's `Documents\PowerShell\Modules`
+  comes first, where gallery copies of the modules live on a machine
+  that installed them: Get-Help found `about_Bsn.Core` there a second
+  time, in the words of another version, which was the local-only
+  failure of `Get-BsnHelp.WindowsPowerShell.Tests.ps1` (measured: the
+  test passes with that one folder taken out of the inherited path).
+  A 5.1 runner script therefore sets its module path itself, from the
+  `Machine` environment.
+- A git pathspec is not a .gitignore pattern: in `git rm`/`git ls-files`
+  a `*` crosses directory separators (`src/*/*/*-Help.xml` hit the help
+  files of the test fixtures), in `.gitignore` it does not. Check what a
+  pathspec lists before removing with it.
 - Naming: private helpers are `<ApprovedVerb>-Bsn<Noun>` (e.g.
   `Get-BsnOperatingSystem`). Public cmdlet nouns follow the same
   collision-avoidance rule: when the bare noun sits in a namespace
@@ -657,8 +748,8 @@ before:
   function (source of truth, renders via Get-Help), `en-US/about_*.help.txt`,
   and `docs/en-US/<Cmdlet>.md`. Update all three together. A cmdlet page
   is also the source of the XML command help the module ships in its
-  culture folders: run `tools/Build-BsnCommandHelp.ps1` after changing
-  one and commit the files it writes (see "XML command help" under
+  culture folders; `./build.ps1` builds that from the pages before its
+  tasks and nothing of it is committed (see "XML command help" under
   `Get-BsnHelp` above). The
   `docs/en-US/*.md` pages also power the online help site
   (https://bsvn.github.io/Lmt.Commons/, built with DocFX): register every
