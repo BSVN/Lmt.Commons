@@ -9,12 +9,14 @@ BeforeAll {
     Import-Module -Name $script:ManifestPath -Force -ErrorAction 'Stop'
 
     # The XML (MAML) command help of the culture folders is built from the
-    # cmdlet pages of the online help (tools/Build-BsnCommandHelp.ps1).
-    # Get-Help renders it for a command when nothing is in the way, and
-    # Get-BsnHelp puts it in front of the comment-based help of a command
-    # for a culture (Get-BsnHelp.XmlHelp.Tests.ps1). These tests read the
-    # files the modules ship against the pages they come from, and the
-    # builder against files that must not pass.
+    # cmdlet pages of the online help (tools/Build-BsnCommandHelp.ps1);
+    # ./build.ps1 builds it into the working tree before its tasks, and
+    # the repository keeps none of it. Get-Help renders it for a command
+    # when nothing is in the way, and Get-BsnHelp puts it in front of the
+    # comment-based help of a command for a culture
+    # (Get-BsnHelp.XmlHelp.Tests.ps1). These tests build it and read what
+    # it wrote against the pages it comes from, and the builder against
+    # files that must not pass.
     $script:RepositoryRoot = Split-Path -Parent -Path (Split-Path -Parent -Path $moduleRoot)
     $script:SourceDirectory = Join-Path -Path $script:RepositoryRoot -ChildPath 'src'
     $script:DocsDirectory = Join-Path -Path $script:RepositoryRoot -ChildPath 'docs'
@@ -215,17 +217,105 @@ BeforeAll {
         return $Path
     }
 
-    # The pages of the commands: one row per culture and command, with
-    # its page and its help file.
+    function Copy-BsnTestSourceTree {
+        # src/ as a fresh checkout has it, under a folder of the test
+        # drive: every file git keeps there, and nothing a build makes
+        # (no interop assembly in lib/, no generated help), copied from
+        # the working tree.
+        param([string]$Destination)
+
+        foreach ($relative in @(git -C $script:RepositoryRoot ls-files -- src)) {
+            $target = Join-Path -Path $Destination -ChildPath $relative
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent -Path $target) -Force
+            Copy-Item -LiteralPath (Join-Path -Path $script:RepositoryRoot -ChildPath $relative) -Destination $target -Force
+        }
+    }
+
+    function Test-BsnTestModuleLoadable {
+        # Whether a module of the repository loads in this session, and
+        # loads it when it can. The engine states a command's parameters
+        # only for a module that is loaded. Bsn.Host and
+        # Bsn.SystemManagement need their compiled interop assembly,
+        # which ./build.ps1 makes: without a build they cannot be loaded,
+        # and a test that compares the build against the engine leaves
+        # them out (it never does under ./build.ps1, which builds first).
+        param([string]$ManifestPath)
+
+        try {
+            $null = Import-Module -Name $ManifestPath -Force -ErrorAction Stop
+            return $true
+        }
+        catch {
+            Remove-Module -Name (Split-Path -Leaf -Path (Split-Path -Parent -Path $ManifestPath)) -Force -ErrorAction SilentlyContinue
+            return $false
+        }
+    }
+
+    function Get-BsnTestEngineSignature {
+        # What the engine states about the parameters of a loaded command,
+        # in the shape the build gives the signature it reads from a
+        # module's files (Get-BsnCommandSignature): the two are compared
+        # fact by fact.
+        param([System.Management.Automation.CommandInfo]$Command)
+
+        $parameterSets = @(
+            foreach ($parameterSet in $Command.ParameterSets) {
+                [pscustomobject]@{
+                    Name       = $parameterSet.Name
+                    Parameters = @(
+                        foreach ($parameterInfo in $parameterSet.Parameters) {
+                            $attribute = @($parameterInfo.Attributes | Where-Object -FilterScript { $_ -is [System.Management.Automation.ParameterAttribute] })[0]
+                            [pscustomobject]@{
+                                Name                            = $parameterInfo.Name
+                                IsMandatory                     = $parameterInfo.IsMandatory
+                                Position                        = $parameterInfo.Position
+                                Aliases                         = @($parameterInfo.Aliases)
+                                SupportsWildcards               = $parameterInfo.SupportsWildcards
+                                ValueFromPipeline               = [bool]$attribute.ValueFromPipeline
+                                ValueFromPipelineByPropertyName = [bool]$attribute.ValueFromPipelineByPropertyName
+                                TypeName                        = (Get-BsnHelpTypeName -Type $parameterInfo.ParameterType)
+                                IsArray                         = $parameterInfo.ParameterType.IsArray
+                            }
+                        }
+                    )
+                }
+            }
+        )
+        return [pscustomobject]@{ Name = $Command.Name; ParameterSets = $parameterSets }
+    }
+
+    function Format-BsnTestSignature {
+        # The parameters of a signature as lines, to compare two of them.
+        param($Signature)
+
+        return @(
+            foreach ($parameterSet in $Signature.ParameterSets) {
+                '[{0}]' -f $parameterSet.Name
+                foreach ($parameter in $parameterSet.Parameters) {
+                    '    {0,-16} mandatory={1,-5} position={2,-3} byValue={3,-5} byProperty={4,-5} wildcards={5,-5} array={6,-5} aliases=[{7}] type={8}' -f (
+                        $parameter.Name, $parameter.IsMandatory, $parameter.Position, $parameter.ValueFromPipeline, $parameter.ValueFromPipelineByPropertyName, $parameter.SupportsWildcards, $parameter.IsArray, (@($parameter.Aliases) -join ','), $parameter.TypeName
+                    )
+                }
+            }
+        )
+    }
+
+    # The pages of the commands: one row per culture and command. The
+    # help files are build outputs - the repository keeps none - so the
+    # build runs once here, into a folder of the test drive, and every
+    # row points at what it wrote: the tests below read those files.
+    # Nothing is imported for them: which commands a module has is what
+    # its manifest says.
     $script:OriginalModulePath = $env:PSModulePath
     $env:PSModulePath = $script:SourceDirectory + [System.IO.Path]::PathSeparator + $env:PSModulePath
+    $script:BuiltDirectory = Join-Path -Path $TestDrive -ChildPath 'built'
     $script:Pages = @(
         foreach ($moduleDirectory in (Get-ChildItem -LiteralPath $script:SourceDirectory -Directory | Sort-Object -Property Name)) {
             $manifestPath = Join-Path -Path $moduleDirectory.FullName -ChildPath ($moduleDirectory.Name + '.psd1')
             if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
                 continue
             }
-            $module = Import-Module -Name $manifestPath -Force -PassThru
+            $exported = @((Import-PowerShellDataFile -LiteralPath $manifestPath).FunctionsToExport)
             foreach ($cultureName in $script:Cultures) {
                 $cultureDirectory = Join-Path -Path $script:DocsDirectory -ChildPath $cultureName
                 if (-not (Test-Path -LiteralPath $cultureDirectory -PathType Container)) {
@@ -233,20 +323,22 @@ BeforeAll {
                 }
                 foreach ($page in (Get-ChildItem -LiteralPath $cultureDirectory -File -Filter '*.md')) {
                     $commandName = Get-BsnTestPageTitle -Path $page.FullName
-                    if ($commandName -and $module.ExportedCommands.ContainsKey($commandName)) {
+                    if ($commandName -and ($exported -contains $commandName)) {
+                        $relativeFile = Join-Path -Path (Join-Path -Path $moduleDirectory.Name -ChildPath $cultureName) -ChildPath ($moduleDirectory.Name + '-Help.xml')
                         [pscustomobject]@{
                             Module       = $moduleDirectory.Name
                             Culture      = $cultureName
                             Command      = $commandName
                             Page         = $page.FullName
-                            HelpFile     = Join-Path -Path (Join-Path -Path $moduleDirectory.FullName -ChildPath $cultureName) -ChildPath ($moduleDirectory.Name + '-Help.xml')
-                            RelativeFile = (Join-Path -Path (Join-Path -Path $moduleDirectory.Name -ChildPath $cultureName) -ChildPath ($moduleDirectory.Name + '-Help.xml'))
+                            RelativeFile = $relativeFile
+                            HelpFile     = Join-Path -Path $script:BuiltDirectory -ChildPath $relativeFile
                         }
                     }
                 }
             }
         }
     )
+    $null = @(& $script:BuildScript -RepoRoot $script:RepositoryRoot -OutputDirectory $script:BuiltDirectory 6>$null)
 
     function Get-BsnTestPage {
         param([string]$Command, [string]$Culture)
@@ -274,8 +366,12 @@ AfterAll {
 }
 
 Describe 'The XML command help of the culture folders' {
-    It 'ships a help file for every cmdlet page, in the culture folder of its module' {
+    It 'writes a help file for every cmdlet page, into the folder of its module and culture, and nothing else' {
         $script:Pages.Count | Should -BeGreaterThan 0
+        $expected = @($script:Pages | ForEach-Object -Process { $_.RelativeFile } | Sort-Object -Unique)
+        $actual = @(Get-ChildItem -LiteralPath $script:BuiltDirectory -Recurse -File | ForEach-Object -Process { $_.FullName.Substring($script:BuiltDirectory.Length + 1) } | Sort-Object)
+        Compare-Object -ReferenceObject $expected -DifferenceObject $actual | Should -BeNullOrEmpty -Because 'the build writes exactly the help files of the cmdlet pages'
+
         foreach ($page in $script:Pages) {
             Test-Path -LiteralPath $page.HelpFile -PathType Leaf | Should -BeTrue -Because ("the {0} page of {1} must have its help file in {2}" -f $page.Culture, $page.Command, $page.HelpFile)
             $document = Get-BsnTestHelpDocument -Path $page.HelpFile
@@ -283,26 +379,30 @@ Describe 'The XML command help of the culture folders' {
         }
     }
 
-    It 'is what its pages produce today: nothing is older than its page' {
-        # The build writes into a folder of the test drive, and every
-        # shipped file is compared with it. The build checks each file it
-        # writes (the check of Update-Help, the structure of the in-box
-        # help), so a file equal to a built one passes them too.
-        # Compared as text, line endings aside: git checks a file out
-        # with CRLF on Windows (autocrlf) and with LF elsewhere, and the
-        # build always writes LF.
-        $built = Join-Path -Path $TestDrive -ChildPath 'built'
-        $null = & $script:BuildScript -RepoRoot $script:RepositoryRoot -OutputDirectory $built 6>$null
+    It 'writes into the culture folders of the modules when no output folder is given, touches nothing else there, and imports no module' {
+        # The way ./build.ps1 runs it: no -OutputDirectory, so the files
+        # go where Get-Help looks for them. On src/ as a fresh checkout
+        # has it - every file git keeps, none a build makes - so that
+        # a checkout without the compiled interop assemblies is shown
+        # to be enough (the help site's runner has none), and so that
+        # what appears is exactly the help.
+        $staged = Join-Path -Path $TestDrive -ChildPath 'fresh-checkout'
+        Copy-BsnTestSourceTree -Destination $staged
+        $before = @(Get-ChildItem -LiteralPath $staged -Recurse -File | ForEach-Object -Process { $_.FullName.Substring($staged.Length + 1) } | Sort-Object)
+        @($before | Where-Object { $_ -match '-Help\.xml$' -and $_ -notmatch '^src[\\/]Bsn\.[^\\/]+[\\/]tests[\\/]' }) | Should -BeNullOrEmpty -Because 'the repository keeps no XML command help: it is a build output'
+        $modulesBefore = @(Get-Module | ForEach-Object -Process { $_.Name + '|' + $_.ModuleBase } | Sort-Object)
 
-        $expected = @($script:Pages | ForEach-Object -Process { $_.RelativeFile } | Sort-Object -Unique)
-        $actual = @(Get-ChildItem -LiteralPath $built -Recurse -File | ForEach-Object -Process { $_.FullName.Substring($built.Length + 1) } | Sort-Object)
-        Compare-Object -ReferenceObject $expected -DifferenceObject $actual | Should -BeNullOrEmpty -Because 'the build writes exactly the help files of the cmdlet pages'
+        $null = @(& $script:BuildScript -RepoRoot $script:RepositoryRoot -SourceDirectory (Join-Path -Path $staged -ChildPath 'src') 6>$null)
 
+        $after = @(Get-ChildItem -LiteralPath $staged -Recurse -File | ForEach-Object -Process { $_.FullName.Substring($staged.Length + 1) } | Sort-Object)
+        $added = @(Compare-Object -ReferenceObject $before -DifferenceObject $after | Where-Object -FilterScript { $_.SideIndicator -eq '=>' } | ForEach-Object -Process { $_.InputObject })
+        $expected = @($script:Pages | ForEach-Object -Process { 'src' + [System.IO.Path]::DirectorySeparatorChar + $_.RelativeFile } | Sort-Object -Unique)
+        Compare-Object -ReferenceObject $expected -DifferenceObject $added | Should -BeNullOrEmpty -Because 'the build adds exactly the help files, next to the about topics of the culture folders'
         foreach ($page in $script:Pages) {
-            $shippedText = [System.IO.File]::ReadAllText($page.HelpFile) -replace "`r`n", "`n"
-            $builtText = [System.IO.File]::ReadAllText((Join-Path -Path $built -ChildPath $page.RelativeFile)) -replace "`r`n", "`n"
-            $shippedText | Should -Be $builtText -Because ("{0} differs from what its pages produce: run ./tools/Build-BsnCommandHelp.ps1" -f $page.HelpFile)
+            $inPlace = [System.IO.File]::ReadAllText((Join-Path -Path $staged -ChildPath ('src' + [System.IO.Path]::DirectorySeparatorChar + $page.RelativeFile)))
+            $inPlace | Should -Be ([System.IO.File]::ReadAllText($page.HelpFile)) -Because ("{0}: built in place is built into a folder" -f $page.RelativeFile)
         }
+        @(Get-Module | ForEach-Object -Process { $_.Name + '|' + $_.ModuleBase } | Sort-Object) | Should -Be $modulesBefore -Because 'the build reads the modules; it imports none'
     }
 
     It 'carries nothing that changes without its pages, so a release does not make it stale' {
@@ -336,10 +436,8 @@ Describe 'The XML command help of the culture folders' {
         # their common parameters (-ProgressAction exists on PowerShell 7
         # only). The build leaves those out, so one file serves both: what
         # Windows PowerShell 5.1 builds is what PowerShell 7 builds, byte
-        # for byte. Both are built into the test drive for that. A shipped
-        # file is not compared byte for byte here: it has the line endings
-        # git gave it at checkout (CRLF on Windows, with autocrlf), while
-        # the build writes LF; it is compared as text by the test above.
+        # for byte. Both are built into the test drive for that (the
+        # PowerShell 7 build is the one of BeforeAll).
         if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
             Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 exists only on Windows.'
         }
@@ -348,15 +446,20 @@ Describe 'The XML command help of the culture folders' {
             Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 was not found on PATH.'
         }
 
-        $builtHere = Join-Path -Path $TestDrive -ChildPath 'built-7'
-        $null = & $script:BuildScript -RepoRoot $script:RepositoryRoot -OutputDirectory $builtHere 6>$null
+        $builtHere = $script:BuiltDirectory
         $built = Join-Path -Path $TestDrive -ChildPath 'built-51'
         $runnerPath = Join-Path -Path $TestDrive -ChildPath 'windows-powershell-help-build-runner.ps1'
         $resultPath = Join-Path -Path $TestDrive -ChildPath 'windows-powershell-help-build-result.json'
         @'
 param([string]$SourceDirectory, [string]$BuildScript, [string]$RepositoryRoot, [string]$OutputDirectory, [string]$ResultPath)
 $ErrorActionPreference = 'Stop'
-$env:PSModulePath = $SourceDirectory + [System.IO.Path]::PathSeparator + $env:PSModulePath
+# A module path of this edition's own. A child started with Start-Process
+# inherits the module path of the PowerShell 7 that starts it, and under
+# that one Windows PowerShell does not find the script functions of its
+# own Microsoft.PowerShell.Utility (Import-PowerShellDataFile).
+$machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+if (-not $machinePath) { $machinePath = Join-Path -Path $PSHOME -ChildPath 'Modules' }
+$env:PSModulePath = $machinePath + [System.IO.Path]::PathSeparator + $SourceDirectory
 $result = [ordered]@{ Edition = $PSVersionTable.PSEdition; Version = $PSVersionTable.PSVersion.ToString() }
 try {
     $null = & $BuildScript -RepoRoot $RepositoryRoot -OutputDirectory $OutputDirectory 6>$null
@@ -485,12 +588,15 @@ Describe 'What the build makes of a page' {
         $english = Get-BsnTestPage -Command 'ConvertTo-BsnAuditRecord' -Culture 'en-US'
         $node = Get-BsnTestCommandNode -Document (Get-BsnTestHelpDocument -Path $english.HelpFile) -Command 'ConvertTo-BsnAuditRecord'
         $path = Get-BsnTestParameterNode -Node $node -Parameter 'Path'
-        $fromCommentHelp = @(Get-BsnCommentParameterDescription -Command (Get-Command -Name 'ConvertTo-BsnAuditRecord') -Name 'Path')
+        $signature = Get-BsnCommandSignature -ModuleBase (Join-Path -Path $script:SourceDirectory -ChildPath 'Bsn.Host') -FunctionName 'ConvertTo-BsnAuditRecord'
+        $fromCommentHelp = @(Get-BsnCommentParameterDescription -Definition $signature.Definition -Name 'Path')
         $fromCommentHelp.Count | Should -BeGreaterThan 0
         @(Find-BsnTestNode -Node $path -Path 'description/para' | ForEach-Object -Process { $_.InnerText }) | Should -Be $fromCommentHelp
-        # The same text Get-Help shows for the parameter of the function.
-        $shown = @((Get-Help -Name 'ConvertTo-BsnAuditRecord' -Parameter 'Path').description.Text | ForEach-Object -Process { ($_ -replace '\s*\r?\n\s*', ' ').Trim() } | Where-Object { $_ })
-        ($shown -join ' ') | Should -Be ($fromCommentHelp -join ' ') -Because 'the reader of the English file gets what the reader of the comment-based help gets'
+        if (Test-BsnTestModuleLoadable -ManifestPath (Join-Path -Path $script:SourceDirectory -ChildPath 'Bsn.Host/Bsn.Host.psd1')) {
+            # The same text Get-Help shows for the parameter of the function.
+            $shown = @((Get-Help -Name 'ConvertTo-BsnAuditRecord' -Parameter 'Path').description.Text | ForEach-Object -Process { ($_ -replace '\s*\r?\n\s*', ' ').Trim() } | Where-Object { $_ })
+            ($shown -join ' ') | Should -Be ($fromCommentHelp -join ' ') -Because 'the reader of the English file gets what the reader of the comment-based help gets'
+        }
 
         $persian = Get-BsnTestPage -Command 'ConvertTo-BsnAuditRecord' -Culture 'fa-IR'
         $node = Get-BsnTestCommandNode -Document (Get-BsnTestHelpDocument -Path $persian.HelpFile) -Command 'ConvertTo-BsnAuditRecord'
@@ -593,7 +699,7 @@ Describe 'The check every written file has to pass' {
     # check of Update-Help (a file it rejects is installed by nobody), and
     # the structure Get-Help reads. A check that cannot fail is none, so
     # each defect is shown to fail it, on this edition and on Windows
-    # PowerShell 5.1, and the shipped files to pass it.
+    # PowerShell 5.1, and the built files to pass it.
     #
     # One way a help file can be wrong, with the message of the check that
     # rejects it. A plain variable of this block: It -ForEach reads it
@@ -628,7 +734,7 @@ Describe 'The check every written file has to pass' {
         }
     }
 
-    It 'passes every shipped file, on this edition, with every parameter of the English files described' {
+    It 'passes every built file, on this edition, with every parameter of the English files described' {
         foreach ($page in $script:Pages) {
             { Assert-BsnCommandHelpFile -Path $page.HelpFile -EveryParameterDescribed:($page.Culture -eq 'en-US') } | Should -Not -Throw -Because $page.RelativeFile
         }
@@ -664,6 +770,10 @@ Describe 'The check every written file has to pass' {
         @'
 param([string]$BuildScript, [string]$RequestPath, [string]$ResultPath)
 $ErrorActionPreference = 'Stop'
+# A module path of this edition's own (see the build runner above).
+$machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+if (-not $machinePath) { $machinePath = Join-Path -Path $PSHOME -ChildPath 'Modules' }
+$env:PSModulePath = $machinePath
 . $BuildScript
 $results = @(
     foreach ($request in (ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($RequestPath, [System.Text.Encoding]::UTF8)))) {
@@ -706,22 +816,275 @@ $results = @(
     }
 
     It 'takes a parameter nothing describes for a defect of the English build, and names it' {
-        function global:Get-BsnTestUndocumentedParameter { param([string]$Forgotten) $Forgotten }
-        try {
-            $command = Get-Command -Name 'Get-BsnTestUndocumentedParameter'
-            $page = [pscustomobject]@{ Title = 'Get-BsnTestUndocumentedParameter'; Blocks = @() }
+        $moduleFolder = Join-Path -Path $TestDrive -ChildPath 'undocumented'
+        $null = New-Item -ItemType Directory -Path $moduleFolder -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $moduleFolder -ChildPath 'Undocumented.psm1'), "function Get-BsnTestUndocumentedParameter { param([string]`$Forgotten) `$Forgotten }`n", (New-Object System.Text.UTF8Encoding($false)))
+        $signature = Get-BsnCommandSignature -ModuleBase $moduleFolder -FunctionName 'Get-BsnTestUndocumentedParameter'
+        $page = [pscustomobject]@{ Title = 'Get-BsnTestUndocumentedParameter'; Blocks = @() }
 
-            { New-BsnCommandHelp -Page $page -Command $command -Culture 'en-US' -EveryParameterDescribed } | Should -Throw -ExpectedMessage '*nothing describes the parameter -Forgotten*'
-            { New-BsnCommandHelp -Page $page -Command $command -Culture 'en-US' } | Should -Not -Throw -Because 'a file may be built for a look at it; only the committed English file has to be complete'
-            (New-BsnCommandHelp -Page $page -Command $command -Culture 'en-US') | Should -BeLike '*<maml:name>Forgotten</maml:name>*' -Because 'the parameter keeps its place in the file'
-        }
-        finally {
-            Remove-Item -LiteralPath 'function:global:Get-BsnTestUndocumentedParameter' -ErrorAction 'SilentlyContinue'
-        }
+        { New-BsnCommandHelp -Page $page -Command $signature -Culture 'en-US' -EveryParameterDescribed } | Should -Throw -ExpectedMessage '*nothing describes the parameter -Forgotten*'
+        { New-BsnCommandHelp -Page $page -Command $signature -Culture 'en-US' } | Should -Not -Throw -Because 'a file may be built for a look at it; only the English build has to be complete'
+        (New-BsnCommandHelp -Page $page -Command $signature -Culture 'en-US') | Should -BeLike '*<maml:name>Forgotten</maml:name>*' -Because 'the parameter keeps its place in the file'
     }
 
     It 'fails for a culture whose strings it does not know' {
         { & $script:BuildScript -RepoRoot $script:RepositoryRoot -Culture 'xx-XX' -OutputDirectory (Join-Path -Path $TestDrive -ChildPath 'unknown') 6>$null } |
             Should -Throw -ExpectedMessage '*No strings are known for the culture*'
+    }
+
+    It 'documents the pages of a module whose manifest exports its functions with ''*'', and only those of one that names them' {
+        # A repository of the test's own - one module, one culture - that
+        # the build runs on as on the real one. What a manifest exports
+        # decides which pages get a command: '*' is every function of the
+        # module, as a manifest that lists none is.
+        $mini = Join-Path -Path $TestDrive -ChildPath 'star-repo'
+        $module = Join-Path -Path (Join-Path -Path $mini -ChildPath 'src') -ChildPath 'Star'
+        $pages = Join-Path -Path (Join-Path -Path $mini -ChildPath 'docs') -ChildPath 'en-US'
+        $null = New-Item -ItemType Directory -Path (Join-Path -Path $module -ChildPath 'en-US'), $pages -Force
+        $scriptText = @'
+function Get-BsnTestStar {
+    <#
+    .SYNOPSIS
+    A star.
+    .PARAMETER Name
+    The name of the star.
+    #>
+    param([string]$Name)
+}
+function Get-BsnTestStarHelper { }
+'@
+        [System.IO.File]::WriteAllText((Join-Path -Path $module -ChildPath 'Star.psm1'), $scriptText + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        foreach ($command in 'Get-BsnTestStar', 'Get-BsnTestStarHelper') {
+            [System.IO.File]::WriteAllText((Join-Path -Path $pages -ChildPath ($command + '.md')), ("# {0}`n`nDoes what {0} does.`n" -f $command), (New-Object System.Text.UTF8Encoding($false)))
+        }
+        $manifestPath = Join-Path -Path $module -ChildPath 'Star.psd1'
+
+        [System.IO.File]::WriteAllText($manifestPath, "@{ ModuleVersion = '1.0.0'; RootModule = 'Star.psm1'; FunctionsToExport = @('*') }`n", (New-Object System.Text.UTF8Encoding($false)))
+        $built = Join-Path -Path $TestDrive -ChildPath 'star-built'
+        $null = @(& $script:BuildScript -RepoRoot $mini -Culture 'en-US' -OutputDirectory $built 6>$null)
+        $file = Join-Path -Path (Join-Path -Path $built -ChildPath 'Star') -ChildPath 'en-US/Star-Help.xml'
+        $text = [System.IO.File]::ReadAllText($file)
+        $text | Should -BeLike '*<command:name>Get-BsnTestStar</command:name>*'
+        $text | Should -BeLike '*<command:name>Get-BsnTestStarHelper</command:name>*' -Because "the manifest exports every function, so every page of one is a command's page"
+        $text | Should -BeLike '*<maml:para>The name of the star.</maml:para>*' -Because 'a parameter the page does not describe takes the description of the comment-based help'
+
+        [System.IO.File]::WriteAllText($manifestPath, "@{ ModuleVersion = '1.0.0'; RootModule = 'Star.psm1'; FunctionsToExport = @('Get-BsnTestStar') }`n", (New-Object System.Text.UTF8Encoding($false)))
+        $built = Join-Path -Path $TestDrive -ChildPath 'named-built'
+        $null = @(& $script:BuildScript -RepoRoot $mini -Culture 'en-US' -OutputDirectory $built 6>$null)
+        $text = [System.IO.File]::ReadAllText((Join-Path -Path (Join-Path -Path $built -ChildPath 'Star') -ChildPath 'en-US/Star-Help.xml'))
+        $text | Should -BeLike '*<command:name>Get-BsnTestStar</command:name>*'
+        $text | Should -Not -BeLike '*Get-BsnTestStarHelper*' -Because 'the manifest names the functions it exports, and the helper is not one of them'
+    }
+}
+
+Describe 'The signature of a command, read from the module without importing it' {
+    # Get-BsnCommandSignature gives New-BsnCommandHelp what the engine
+    # says about the parameters of a command. The module is not imported
+    # for it: the help is built where a module cannot be loaded (the
+    # help site's runner). The engine is asked about a stand-in of each
+    # function that carries the binding attributes and nothing else, so
+    # what these tests hold is that the engine says the same about the
+    # stand-in as about the real function.
+
+    It 'states about the parameters of the repository''s commands what the engine states about the loaded commands' {
+        $checked = 0
+        $notLoaded = @()
+        foreach ($moduleDirectory in (Get-ChildItem -LiteralPath $script:SourceDirectory -Directory | Sort-Object -Property Name)) {
+            $manifestPath = Join-Path -Path $moduleDirectory.FullName -ChildPath ($moduleDirectory.Name + '.psd1')
+            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+                continue
+            }
+            $exported = @((Import-PowerShellDataFile -LiteralPath $manifestPath).FunctionsToExport)
+            if ($exported.Count -eq 0) {
+                continue
+            }
+
+            # Read first, with nothing of the module in the session.
+            $signatures = @(Get-BsnCommandSignature -ModuleBase $moduleDirectory.FullName -FunctionName $exported)
+            if (-not (Test-BsnTestModuleLoadable -ManifestPath $manifestPath)) {
+                $notLoaded += $moduleDirectory.Name
+                continue
+            }
+
+            foreach ($signature in $signatures) {
+                $engine = Get-BsnTestEngineSignature -Command (Get-Command -Name $signature.Name)
+                $expected = (Format-BsnTestSignature -Signature $engine) -join "`n"
+                $actual = (Format-BsnTestSignature -Signature $signature) -join "`n"
+                $actual | Should -Be $expected -Because ("{0}: the build must state about {1} what the engine states" -f $moduleDirectory.Name, $signature.Name)
+                $checked++
+            }
+        }
+
+        $checked | Should -BeGreaterThan 0 -Because 'at least the modules without an interop assembly are compared'
+        if ((Test-Path -LiteralPath (Join-Path -Path $script:SourceDirectory -ChildPath 'Bsn.Host/lib')) -or (Test-Path -LiteralPath (Join-Path -Path $script:SourceDirectory -ChildPath 'Bsn.SystemManagement/lib'))) {
+            $notLoaded | Should -BeNullOrEmpty -Because 'the interop assemblies are built here (./build.ps1): every module loads, so every command is compared'
+        }
+    }
+
+    It 'states about a stand-in what the engine states about a function with parameter sets, aliases, a generic type and a type of its own' {
+        # Attribute shapes the repository does not use today, so that the
+        # stand-in is shown to hold for them before a command needs them.
+        $moduleFolder = Join-Path -Path $TestDrive -ChildPath 'probe'
+        $null = New-Item -ItemType Directory -Path $moduleFolder -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $moduleFolder -ChildPath 'Probe.psm1'), @'
+enum BsnTestProbeMode {
+    First
+    Second
+}
+function Get-BsnTestProbe {
+    [CmdletBinding(DefaultParameterSetName = 'ByName', SupportsShouldProcess = $true, ConfirmImpact = 'Low')]
+    param(
+        [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
+        [Alias('Name', 'Target')]
+        [string[]] $InputObject,
+
+        [Parameter(ParameterSetName = 'ByName', Mandatory)]
+        [SupportsWildcards()]
+        [string] $Pattern,
+
+        [Parameter(ParameterSetName = 'ById')]
+        [int] $Id,
+
+        [Parameter(ValueFromPipelineByPropertyName = $true)]
+        $ComputerName,
+
+        [Parameter()]
+        [Nullable[timeSpan]] $Timeout,
+
+        [Parameter(Position = 3)]
+        [switch] $Recurse,
+
+        [BsnTestProbeMode] $Mode
+    )
+    process { }
+}
+Export-ModuleMember -Function 'Get-BsnTestProbe'
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        # Before the import: the type of the module is not in the session,
+        # as it is not when the help is built.
+        $signature = Get-BsnCommandSignature -ModuleBase $moduleFolder -FunctionName 'Get-BsnTestProbe'
+        Import-Module -Name (Join-Path -Path $moduleFolder -ChildPath 'Probe.psm1') -Force -ErrorAction Stop
+        $engine = Get-BsnTestEngineSignature -Command (Get-Command -Name 'Get-BsnTestProbe')
+
+        $expected = (Format-BsnTestSignature -Signature $engine) -join "`n"
+        $actual = (Format-BsnTestSignature -Signature $signature) -join "`n"
+        $actual | Should -Be $expected
+
+        # What was compared is not nothing: both parameter sets, every
+        # kind of fact.
+        @($signature.ParameterSets.Name) | Should -Be @('ByName', 'ById')
+        $byName = @($signature.ParameterSets | Where-Object -FilterScript { $_.Name -eq 'ByName' })[0]
+        $pattern = @($byName.Parameters | Where-Object -FilterScript { $_.Name -eq 'Pattern' })[0]
+        $pattern.IsMandatory | Should -BeTrue
+        $pattern.Position | Should -Be ([int]::MinValue) -Because 'a named parameter: the engine states the smallest number there, which the build prints as "named"'
+        # [SupportsWildcards()] is kept on the stand-in, although the
+        # engine states nothing for it on either edition (measured:
+        # SupportsWildcards is $null with and without the attribute), so
+        # the build prints globbing="false" as the in-box rule has it for
+        # the commands here.
+        $inputObject = @($byName.Parameters | Where-Object -FilterScript { $_.Name -eq 'InputObject' })[0]
+        $inputObject.Position | Should -Be 0
+        @($inputObject.Aliases) | Should -Be @('Name', 'Target')
+        $inputObject.TypeName | Should -Be 'System.String[]'
+        $inputObject.IsArray | Should -BeTrue
+        $timeout = @($byName.Parameters | Where-Object -FilterScript { $_.Name -eq 'Timeout' })[0]
+        $timeout.TypeName | Should -Be 'Nullable[System.TimeSpan]'
+        $mode = @($byName.Parameters | Where-Object -FilterScript { $_.Name -eq 'Mode' })[0]
+        $mode.TypeName | Should -Be 'BsnTestProbeMode'
+        $untyped = @($byName.Parameters | Where-Object -FilterScript { $_.Name -eq 'ComputerName' })[0]
+        $untyped.TypeName | Should -Be 'System.Object'
+        $untyped.ValueFromPipelineByPropertyName | Should -BeTrue
+        @($byName.Parameters | Where-Object -FilterScript { $_.Name -in @('WhatIf', 'Confirm') }).Count | Should -Be 2 -Because 'SupportsShouldProcess gives the command -WhatIf and -Confirm'
+        $recursing = @($byName.Parameters | Where-Object -FilterScript { $_.Name -eq 'Recurse' })[0]
+        $recursing.Position | Should -Be 3
+    }
+
+    It 'fails over a manifest that exports a function no script file of the module defines' {
+        $moduleFolder = Join-Path -Path $TestDrive -ChildPath 'half-written'
+        $null = New-Item -ItemType Directory -Path $moduleFolder -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $moduleFolder -ChildPath 'HalfWritten.psm1'), "function Get-BsnTestWritten { }`n", (New-Object System.Text.UTF8Encoding($false)))
+
+        { Get-BsnCommandSignature -ModuleBase $moduleFolder -FunctionName 'Get-BsnTestNotWritten' } |
+            Should -Throw -ExpectedMessage "*exports the function 'Get-BsnTestNotWritten', which none of its script files defines*"
+    }
+
+    It 'fails over a script file of the module that does not parse, and over a function defined twice' {
+        $broken = Join-Path -Path $TestDrive -ChildPath 'broken-module'
+        $null = New-Item -ItemType Directory -Path $broken -Force
+        [System.IO.File]::WriteAllText((Join-Path -Path $broken -ChildPath 'Broken.psm1'), "function Get-BsnTestBroken { param( }`n", (New-Object System.Text.UTF8Encoding($false)))
+        { Get-BsnCommandSignature -ModuleBase $broken -FunctionName 'Get-BsnTestBroken' } | Should -Throw -ExpectedMessage '*does not parse*'
+
+        $twice = Join-Path -Path $TestDrive -ChildPath 'twice-module'
+        $null = New-Item -ItemType Directory -Path (Join-Path -Path $twice -ChildPath 'Public'), (Join-Path -Path $twice -ChildPath 'Private') -Force
+        foreach ($folder in 'Public', 'Private') {
+            [System.IO.File]::WriteAllText((Join-Path -Path (Join-Path -Path $twice -ChildPath $folder) -ChildPath 'Twice.ps1'), "function Get-BsnTestTwice { }`n", (New-Object System.Text.UTF8Encoding($false)))
+        }
+        { Get-BsnCommandSignature -ModuleBase $twice -FunctionName 'Get-BsnTestTwice' } | Should -Throw -ExpectedMessage "*defines 'Get-BsnTestTwice' twice*"
+    }
+
+    It 'reads the functions of the test fixtures too, where the help files of the tests come from' {
+        $fixture = Join-Path -Path $PSScriptRoot -ChildPath 'Fixture/BsnHelpFixture'
+        $signature = Get-BsnCommandSignature -ModuleBase $fixture -FunctionName 'Get-BsnHelpFixturePlain'
+        $signature.Name | Should -Be 'Get-BsnHelpFixturePlain'
+        @($signature.ParameterSets).Count | Should -Be 1
+        @($signature.ParameterSets[0].Parameters | Where-Object -FilterScript { $_.Name -notin @([System.Management.Automation.PSCmdlet]::CommonParameters) }).Count | Should -Be 0 -Because 'the function takes no parameter of its own'
+        @($signature.ParameterSets[0].Parameters).Count | Should -Be @([System.Management.Automation.PSCmdlet]::CommonParameters).Count -Because 'it is an advanced function: the engine adds the common parameters, which the build leaves to Get-Help'
+    }
+
+    It 'reads the functions of the top level of a module''s files, not a helper that a function defines inside itself' {
+        # A function defined inside another function is one for as long as
+        # that runs; it is not a command, whatever it is called - not even
+        # when it carries the name of a command.
+        $moduleFolder = Join-Path -Path $TestDrive -ChildPath 'nested'
+        $null = New-Item -ItemType Directory -Path $moduleFolder -Force
+        $scriptText = @'
+function Get-BsnTestOuter {
+    param([string]$Outer)
+    function Get-BsnTestTopLevel { param([string]$FromInside) }
+    function Get-BsnTestOnlyInside { param([string]$NeverACommand) }
+    Get-BsnTestTopLevel
+}
+function Get-BsnTestTopLevel {
+    param([int]$FromTopLevel)
+}
+'@
+        [System.IO.File]::WriteAllText((Join-Path -Path $moduleFolder -ChildPath 'Nested.psm1'), $scriptText + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+        $signature = Get-BsnCommandSignature -ModuleBase $moduleFolder -FunctionName 'Get-BsnTestTopLevel'
+        $own = @($signature.ParameterSets[0].Parameters | Where-Object -FilterScript { $_.Name -notin @([System.Management.Automation.PSCmdlet]::CommonParameters) })
+        @($own.Name) | Should -Be @('FromTopLevel') -Because 'the function of the top level, by its own parameter'
+        $own[0].TypeName | Should -Be 'System.Int32'
+        { Get-BsnCommandSignature -ModuleBase $moduleFolder -FunctionName 'Get-BsnTestOnlyInside' } |
+            Should -Throw -ExpectedMessage "*which none of its script files defines*"
+    }
+
+    It 'builds every file in a fresh process whose module path holds no copy of the modules' {
+        # The parser resolves `using module Bsn.Common` through the module
+        # path when a file is PARSED, and Bsn.Host has a file that starts
+        # with it (Private/Enter-BsnPlayerChrome.ps1). On a machine whose
+        # path holds the gallery copy of Bsn.Common the build passed by
+        # accident; on a CI runner and on the help site's build it failed
+        # with "does not parse" (measured, on Linux). The reader puts the
+        # folder that holds the modules on the path itself, so this runs
+        # in a fresh process that has the engine's own modules only.
+        $engine = (Get-Process -Id $PID).Path
+        $built = Join-Path -Path $TestDrive -ChildPath 'no-modules-on-the-path'
+        $originalModulePath = $env:PSModulePath
+        try {
+            $env:PSModulePath = Join-Path -Path $PSHOME -ChildPath 'Modules'
+            $output = @(& $engine -NoProfile -File $script:BuildScript -RepoRoot $script:RepositoryRoot -OutputDirectory $built 2>&1)
+            $exitCode = $LASTEXITCODE
+        }
+        finally {
+            $env:PSModulePath = $originalModulePath
+        }
+
+        $exitCode | Should -Be 0 -Because ("the build in the fresh process: {0}" -f (@($output | ForEach-Object -Process { "$_" }) -join ' | '))
+        foreach ($page in $script:Pages) {
+            $path = Join-Path -Path $built -ChildPath $page.RelativeFile
+            Test-Path -LiteralPath $path -PathType Leaf | Should -BeTrue -Because ("{0}: built where no module is on the path" -f $page.RelativeFile)
+            [System.IO.File]::ReadAllText($path) | Should -Be ([System.IO.File]::ReadAllText($page.HelpFile)) -Because ("{0}: the bytes of the build in this session" -f $page.RelativeFile)
+        }
     }
 }

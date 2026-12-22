@@ -23,8 +23,9 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   (`tools/Build-BsnUpdatableHelp.ps1`; the cabinet is written in
   PowerShell, so the set builds on the Linux runner), and the Plaster
   template ships the key for new modules. What installs is what a culture
-  folder holds: the about topics. Command help stays comment-based, and
-  therefore English. It takes effect with the next release of a module;
+  folder holds: the about topics and, from the Persian command help on
+  (see below), the XML help file of the culture. It takes effect with the
+  next release of a module;
   the manifests already on the PowerShell Gallery cannot be changed. The
   tests run the real engine against a server on localhost on every CI
   runner (the zip on Linux and macOS, the cabinet on Windows in both
@@ -54,8 +55,10 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   the XML help file of a culture in every lookup. The cmdlet pages of the
   online help are now also built into the XML (MAML) help that every
   module ships in its culture folders (`<culture>/<Module>-Help.xml`, for
-  `en-US` and `fa-IR`, by `tools/Build-BsnCommandHelp.ps1`; a test
-  rebuilds the files and fails on every difference), and `Get-BsnHelp`
+  `en-US` and `fa-IR`, by `tools/Build-BsnCommandHelp.ps1`; the files are
+  build outputs and the repository keeps none: `./build.ps1` writes them
+  into the working tree before its tasks, and the help site build into
+  the `Update-Help` set), and `Get-BsnHelp`
   resolves a command of such a module in its help session against a copy
   of the module without the comment blocks, so the engine finds the XML
   help of the culture. `Get-Help` itself is not touched: it shows the

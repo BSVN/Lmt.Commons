@@ -39,9 +39,14 @@
     By default the modules are read from a git ref (a git archive of the
     manifests and culture folders), so a release tag can be packaged from
     any checkout - the Docs workflow builds the published set from the
-    latest release tag that way. -SourceDirectory reads a folder as it is
-    on disk instead (the working tree during development, a staged tree in
-    tests).
+    latest release tag that way. The XML (MAML) command help is a build
+    output the repository does not keep, so it is built in the extracted
+    tree first, by the ref's own tools/Build-BsnCommandHelp.ps1
+    (Expand-BsnGitRef). A ref that holds the help in its culture folders
+    already, or that has no generator, is packaged as it is.
+    -SourceDirectory reads a folder as it is on disk instead (the working
+    tree during development, a staged tree in tests), command help
+    included: run ./build.ps1 first to have it.
 
 .PARAMETER OutputDir
     Folder that receives one subfolder per module. Created when missing.
@@ -435,12 +440,28 @@ function Write-BsnHelpContentCab {
 function Expand-BsnGitRef {
     # Extracts the manifests and culture folders a git ref holds into a
     # fresh directory and returns the path of the src folder there.
+    #
+    # The XML (MAML) command help is a build output, so a ref that does
+    # not hold it gets it built in that directory first, by the ref's own
+    # tools/Build-BsnCommandHelp.ps1 from the ref's cmdlet pages and
+    # module files. The generator imports no module, so this needs
+    # neither a build of the C# interop projects nor anything else of a
+    # checkout. Two kinds of ref are packaged as they are, nothing built:
+    #   - one older than the command help, which has no generator;
+    #   - one of the commits that kept the generated files in the
+    #     repository (#59, until the build made them). A release tag may
+    #     be cut there; its generator imports the modules, which the
+    #     help site's runner cannot load, and its culture folders hold
+    #     what it would build already.
     param([string]$Ref, [string]$RepositoryRoot)
 
     $listing = @(git -C $RepositoryRoot ls-tree -r --name-only $Ref -- src)
     if ($LASTEXITCODE -ne 0) {
         throw ("Cannot list src/ at ref '{0}' (exit {1})." -f $Ref, $LASTEXITCODE)
     }
+    # A help file a culture folder of a module holds at the ref (the
+    # test fixtures keep theirs deeper, under a tests folder).
+    $keepsCommandHelp = @($listing | Where-Object -FilterScript { $_ -match '^src/[^/]+/[^/]+/[^/]+-Help\.xml$' }).Count -gt 0
 
     $pathspecs = @(
         $listing |
@@ -466,15 +487,45 @@ function Expand-BsnGitRef {
     }
 
     $directory = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ('bsn-updatable-help-' + [guid]::NewGuid().ToString('N'))
-    $null = New-Item -ItemType Directory -Path $directory -Force
-    $archivePath = Join-Path -Path $directory -ChildPath 'src.zip'
-    & git -C $RepositoryRoot archive --format=zip ('--output=' + $archivePath) $Ref -- @pathspecs
-    if ($LASTEXITCODE -ne 0) {
-        throw ("git archive failed for ref '{0}' (exit {1})." -f $Ref, $LASTEXITCODE)
-    }
+    try {
+        if (-not $keepsCommandHelp) {
+            # What building the command help reads at the ref, next to the
+            # manifests and culture folders: the modules' files, the cmdlet
+            # pages, and the script with its strings. Only what the ref has:
+            # git archive fails on a path it does not hold.
+            $pathspecs += @(
+                'src', 'docs', 'tools/Build-BsnCommandHelp.ps1', 'tools/Build-BsnCommandHelp.strings.json' |
+                    Where-Object -FilterScript { @(git -C $RepositoryRoot ls-tree --name-only $Ref -- $_).Count -gt 0 }
+            )
+        }
 
-    $extractedPath = Join-Path -Path $directory -ChildPath 'tree'
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $extractedPath)
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        $archivePath = Join-Path -Path $directory -ChildPath 'ref.zip'
+        & git -C $RepositoryRoot archive --format=zip ('--output=' + $archivePath) $Ref -- @pathspecs
+        if ($LASTEXITCODE -ne 0) {
+            throw ("git archive failed for ref '{0}' (exit {1})." -f $Ref, $LASTEXITCODE)
+        }
+
+        $extractedPath = Join-Path -Path $directory -ChildPath 'tree'
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $extractedPath)
+
+        if (-not $keepsCommandHelp) {
+            # The command help of the ref, built by the ref's own script
+            # (a ref without it is packaged as it is).
+            $commandHelpScript = Join-Path -Path $extractedPath -ChildPath 'tools/Build-BsnCommandHelp.ps1'
+            if (Test-Path -LiteralPath $commandHelpScript -PathType Leaf) {
+                Write-Host ("Building the XML command help of ref '{0}'" -f $Ref)
+                & $commandHelpScript -RepoRoot $extractedPath
+            }
+        }
+    }
+    catch {
+        # The caller removes the tree when it is done with it; one it
+        # never gets must go here - and so must one whose command help
+        # failed to build.
+        Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+        throw
+    }
     return (Join-Path -Path $extractedPath -ChildPath 'src')
 }
 
@@ -524,7 +575,10 @@ try {
 }
 finally {
     if ($temporarySource -and (Test-Path -LiteralPath $temporarySource)) {
-        Remove-Item -LiteralPath (Split-Path -Parent -Path $temporarySource) -Recurse -Force -ErrorAction SilentlyContinue
+        # The whole temporary directory. The git archive lies next to the
+        # extracted tree, and removing the tree alone left it behind: one
+        # folder with a zip in the temp folder per run.
+        Remove-Item -LiteralPath (Split-Path -Parent -Path (Split-Path -Parent -Path $temporarySource)) -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
