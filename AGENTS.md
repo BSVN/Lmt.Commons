@@ -565,9 +565,26 @@ before:
     when that runspace closes; the exit code of the console is kept.
   - Objects of another session state are not handed into that runspace:
     the lines are string arrays, and the script that makes the document
-    travels as TEXT (`$script:BsnHelpWindowDocumentScript`). That is also
-    what lets a test build the document where it runs and read every
-    paragraph's direction, weight and font.
+    travels as TEXT (`$script:BsnHelpWindowDocumentScript`). A test
+    builds the document where it runs by invoking the module's OWN script
+    block (not a copy of its text: coverage attributes only the former to
+    the file) and reads every paragraph's direction, weight and font.
+  - The script of the window itself (`Private/Bsn.Core.HelpWindow.ps1`)
+    is a file of its own, ignored by name in `codecov.yml`: it runs in
+    another runspace, which Pester's coverage cannot observe, like the
+    hidden-console process of the ConPTY engine. Everything else of the
+    feature is measured, the failure paths included: the script of the
+    window is replaced in the module's scope by one that needs no WPF,
+    which shows the function answering `$false` with a warning (its
+    contract with the cmdlet) and throwing when that script is missing.
+    Those tests run on every platform.
+  - `Thread.SetApartmentState` throws on Linux and macOS ("COM Interop
+    is not supported on this platform"): the apartment is set only where
+    `Get-BsnOperatingSystem` answers `Windows`.
+  - CI runs Pester on PowerShell 7 only, so a line that only Windows
+    PowerShell 5.1 executes is never covered anywhere. Write such a
+    branch as a comment where it belongs (why nothing happens there),
+    not as an `else` that no runner executes.
   - With `-ShowWindow` the lookup of the help session is the ordinary
     one: a window is all that `-ShowWindow` answers, so that call cannot
     say whether the session has the help at all (and for a name it does
@@ -1003,6 +1020,11 @@ before:
   `PowerProf.cs` Win32 interop) - do not replace those explicit
   per-file ignores with a blanket C# ignore, and keep new testable C#
   in its own covered file (e.g. `TerminalQueryFilter.cs`, `CastJson.cs`).
+  The same holds for PowerShell that runs where Pester's coverage cannot
+  observe it (another process, another runspace): its file is ignored by
+  name with the reason, and what CAN run in the tests stays in a measured
+  file (`Bsn.Core.HelpWindow.ps1`, the script of the help window, next to
+  the measured `Show-BsnHelpWindow.ps1`).
 - Dependabot (`.github/dependabot.yml`): weekly github-actions updates
   grouped into a single PR (labels `dependencies`/`ci`, commit prefix
   `ci`); weekly nuget updates per interop project (live for Bsn.Host's

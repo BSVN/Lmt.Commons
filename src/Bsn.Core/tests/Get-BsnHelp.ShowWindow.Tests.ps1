@@ -56,8 +56,41 @@ BeforeAll {
     function Get-BsnTestOpenWindow {
         return @(& (Get-Module -Name 'Bsn.Core') { $script:HelpWindows })
     }
+    function Register-BsnTestOpenWindow {
+        param($Window)
+        & (Get-Module -Name 'Bsn.Core') { param($windows) $script:HelpWindows = $windows } @($Window)
+    }
     function Invoke-BsnTestReleaseClosedWindow {
         & (Get-Module -Name 'Bsn.Core') { Remove-BsnClosedHelpWindows }
+    }
+    function Invoke-BsnTestDocument {
+        # The document the window shows, made by the module's own script
+        # block: the object, not a copy of its text. Only the object's
+        # lines belong to the file they are written in.
+        param($Rows, [string]$Search)
+        return & (Get-Module -Name 'Bsn.Core') { param($rows, $search) & $script:BsnHelpWindowDocumentScript $rows $search } $Rows $Search
+    }
+    function Get-BsnTestWindowScript {
+        return & (Get-Module -Name 'Bsn.Core') { $script:BsnHelpWindowScript }
+    }
+    function Write-BsnTestWindowScript {
+        param($ScriptBlock)
+        & (Get-Module -Name 'Bsn.Core') { param($scriptBlock) $script:BsnHelpWindowScript = $scriptBlock } $ScriptBlock
+    }
+    function Invoke-BsnTestShowWindow {
+        # Show-BsnHelpWindow in the scope of the module, with its warnings
+        # caught, and what it left behind: what the cmdlet gets from it.
+        param($Line, [string]$Title)
+        return & (Get-Module -Name 'Bsn.Core') {
+            param($line, $title)
+            $warnings = @()
+            $result = Show-BsnHelpWindow -Line $line -Title $title -WarningVariable 'warnings' -WarningAction 'SilentlyContinue'
+            [pscustomobject]@{
+                Result   = $result
+                Warnings = @($warnings | ForEach-Object -Process { $_.Message })
+                Left     = @($script:HelpWindows).Count
+            }
+        } $Line $Title
     }
 
     # A function only this session knows: comment-based help, one language.
@@ -494,12 +527,11 @@ Describe 'The lines of the help window' {
 
 Describe 'The document of the help window' {
     BeforeAll {
-        # The script that makes the document runs where the tests are. It
-        # needs WPF, which exists on Windows only.
+        # The script that makes the document needs WPF, which exists on
+        # Windows only.
         if ((Get-BsnOperatingSystem) -eq $script:BsnWindows) {
             Add-Type -AssemblyName 'PresentationFramework'
         }
-        $script:DocumentScript = & (Get-Module -Name 'Bsn.Core') { $script:BsnHelpWindowDocumentScript.ToString() }
         $script:PersianWords = Get-BsnTestPersian -Words 3
         $script:SkipWithoutWpf = 'WPF exists on Windows only.'
     }
@@ -513,7 +545,7 @@ Describe 'The document of the help window' {
             [string[]]@('Text', '0', 'about_Bsn.Core')
         )
 
-        $document = & ([scriptblock]::Create($script:DocumentScript)) $rows ''
+        $document = Invoke-BsnTestDocument -Rows $rows -Search ''
         $paragraphs = @($document.Blocks)
 
         $paragraphs.Count | Should -Be 4
@@ -529,11 +561,11 @@ Describe 'The document of the help window' {
         # The unary comma keeps the row one array: @(array) would flatten it.
         $rows = , ([string[]]@('Text', '0', $text))
 
-        $whole = & ([scriptblock]::Create($script:DocumentScript)) $rows ''
+        $whole = Invoke-BsnTestDocument -Rows $rows -Search ''
         @(@($whole.Blocks)[0].Inlines).Count | Should -Be 1 -Because 'without a search the line is one run, not one run per character'
         $whole.Tag | Should -Be 0
 
-        $marked = & ([scriptblock]::Create($script:DocumentScript)) $rows 'Get-Help'
+        $marked = Invoke-BsnTestDocument -Rows $rows -Search 'Get-Help'
         $runs = @(@($marked.Blocks)[0].Inlines)
         @($runs | ForEach-Object -Process { $_.Text }) | Should -Be @('Get-BsnHelp calls ', 'Get-Help', '; ', 'GET-HELP', ' is native.') -Because 'the text between and around the matches, case ignored'
         $runs[0].Background | Should -BeNullOrEmpty
@@ -543,9 +575,80 @@ Describe 'The document of the help window' {
         $marked.Tag | Should -Be 2
 
         # A search that matches nothing changes nothing but the count.
-        $none = & ([scriptblock]::Create($script:DocumentScript)) $rows 'nothing-of-this'
+        $none = Invoke-BsnTestDocument -Rows $rows -Search 'nothing-of-this'
         @(@($none.Blocks)[0].Inlines).Count | Should -Be 1
         $none.Tag | Should -Be 0
+    }
+}
+
+Describe 'What the help windows leave behind' {
+    It 'is released for a closed window and kept for an open one' {
+        # Real objects of the kinds the module keeps for a window: a task
+        # that says whether the window is closed, a pipeline and a runspace.
+        $closed = [pscustomobject]@{
+            Thread     = $null
+            Task       = [System.Threading.Tasks.Task]::FromResult(0)
+            PowerShell = [System.Management.Automation.PowerShell]::Create()
+            Runspace   = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        }
+        $open = [pscustomobject]@{
+            Thread     = $null
+            Task       = [System.Threading.Tasks.Task]::Delay([TimeSpan]::FromDays(1))
+            PowerShell = [System.Management.Automation.PowerShell]::Create()
+            Runspace   = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        }
+        $closed.Runspace.Open()
+        $open.Runspace.Open()
+        Register-BsnTestOpenWindow -Window @($closed, $open)
+        try {
+            Invoke-BsnTestReleaseClosedWindow
+
+            $kept = @(Get-BsnTestOpenWindow)
+            $kept.Count | Should -Be 1 -Because 'the open window is still watched'
+            [object]::ReferenceEquals($kept[0], $open) | Should -BeTrue
+            $closed.Runspace.RunspaceStateInfo.State.ToString() | Should -Be 'Closed' -Because 'the runspace of the closed window is released'
+            $open.Runspace.RunspaceStateInfo.State.ToString() | Should -Be 'Opened' -Because 'the runspace of the open window is not'
+        }
+        finally {
+            $open.PowerShell.Dispose()
+            $open.Runspace.Dispose()
+            Register-BsnTestOpenWindow -Window @()
+        }
+    }
+}
+
+Describe 'The window of this module, when it cannot be shown' {
+    # The window's script is replaced in the scope of the module by one
+    # that needs no window: these run wherever the module runs. The real
+    # script is put back after each test.
+    BeforeEach {
+        $script:RealWindowScript = Get-BsnTestWindowScript
+    }
+    AfterEach {
+        Write-BsnTestWindowScript -ScriptBlock $script:RealWindowScript
+    }
+
+    It 'answers false, with a warning that says why, when the script of the window gives up, and leaves nothing behind' {
+        Write-BsnTestWindowScript -ScriptBlock {
+            # Only the third argument is needed here: the event the script
+            # sets when it gives up ($Shown of the real script).
+            Write-Error -Message 'the window is not wanted here' -ErrorAction 'Continue'
+            $args[2].Set()
+        }
+
+        $outcome = Invoke-BsnTestShowWindow -Line (, ([string[]]@('Text', '0', 'a line'))) -Title 'a line Help'
+
+        $outcome.Result | Should -BeFalse -Because 'the cmdlet leaves the window to Get-Help then'
+        @($outcome.Warnings).Count | Should -Be 1
+        $outcome.Warnings[0] | Should -BeLike '*could not open a window*the window is not wanted here*' -Because 'the warning carries what the script said'
+        $outcome.Left | Should -Be 0 -Because 'the runspace and the pipeline of the failed window are released'
+    }
+
+    It 'throws, and registers nothing, when the script of the window is missing' {
+        Write-BsnTestWindowScript -ScriptBlock $null
+
+        { Invoke-BsnTestShowWindow -Line (, ([string[]]@('Text', '0', 'a line'))) -Title 'a line Help' } | Should -Throw
+        @(Get-BsnTestOpenWindow).Count | Should -Be 0
     }
 }
 

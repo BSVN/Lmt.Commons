@@ -447,8 +447,8 @@ function Get-BsnHelp {
                 }
                 $helpObjects = @(Invoke-BsnHelpLookup -Cmdlet $PSCmdlet -UICulture $UICulture -Arguments $lookupRequest -PreferXmlHelp)
                 if ($helpObjects.Count -gt 0) {
-                    $found = $true
                     if (-not $showWindow) {
+                        $found = $true
                         foreach ($helpObject in $helpObjects) {
                             # Into the output as it is. Not through
                             # $PSCmdlet.WriteObject, which would strip a help
@@ -477,12 +477,13 @@ function Get-BsnHelp {
                     elseif ($showWindowInSession) {
                         Write-Verbose -Message ("Showing the help of '{0}' in the window of Get-Help, in UI culture '{1}'." -f $Name, $UICulture.Name)
                         $null = @(Invoke-BsnHelpLookup -Cmdlet $PSCmdlet -UICulture $UICulture -Arguments $request -PreferXmlHelp)
+                        $found = $true
                     }
-                    else {
-                        # Windows PowerShell 5.1: the window is Get-Help's
-                        # own, as below.
-                        $found = $false
-                    }
+                    # For help that reads left to right on Windows PowerShell
+                    # 5.1 nothing is shown here: that engine opens no window
+                    # from the help session, so $found stays false, and the
+                    # lookup below is Get-Help's own, which opens the window
+                    # where that edition opens one at all.
                 }
                 else {
                     Write-Verbose -Message ("The help session has no result for '{0}'. Looking it up in this session instead." -f $Name)
