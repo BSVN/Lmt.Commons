@@ -67,6 +67,21 @@ copying an existing module by hand:
   tests or engines, read each CI job's own `Tests Passed` line and its skip
   count, and compare them across the runners; eight Unix system tests once
   skipped themselves in CI while every job stayed green.
+- **A red macOS job is not proof that the tests failed either.** macOS
+  runners are scarce: a `macos-latest` job can wait in the queue and be
+  cancelled after fifteen minutes without ever getting a runner - three
+  times in a row on #61 (Dec 23), while every `main` push around it got
+  one, once only after ten minutes. GitHub annotates such a job "The job
+  was not acquired by Runner of type hosted even after multiple
+  attempts" and "Due to capacity constraints, jobs targeting macOS arm64
+  runners may experience longer queue times"
+  (`gh api repos/<repo>/check-runs/<job id>/annotations`); the job has
+  no runner name and no steps, and `fail-fast: false` keeps the other
+  jobs green. Tell it from a real failure by those signs, never by the
+  red mark. Request it again (`gh run rerun <run id> --failed`); if it
+  stays cancelled, say that macOS has not run the change - the job on
+  `main` after the merge is its macOS verification (for #60: 176 passed,
+  7 skipped, exactly as predicted).
 
 ## Quality gate (must stay green)
 
