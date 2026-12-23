@@ -73,6 +73,33 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   its own language only (the pages of `Bsn.Host` describe no parameters
   yet).
   [#55](https://github.com/BSVN/Lmt.Commons/issues/55)
+- **`Get-BsnHelp` has `-ShowWindow`, and help that reads right to left
+  gets a window laid out line by line.** `Get-BsnHelp X -ShowWindow` was
+  refused ("A parameter cannot be found that matches parameter name
+  'ShowWindow'"): the switch was left out when the wrapper was written,
+  because it opens help outside the console. It is forwarded now, as the
+  `-ShowWindow` of `Get-Help`, in a parameter set of its own. Without
+  `-UICulture` the window is the one `Get-Help` opens; with `-UICulture`
+  it shows the help of that culture, on PowerShell 7 (Windows PowerShell
+  5.1 opens no window from a console host, and none from the help
+  session). That window lays everything out left to right, though: the
+  engine puts the whole help into one paragraph and sets no direction
+  anywhere, so Persian help came out in paragraphs that began at the
+  left margin. For help that reads right to left, Persian for example,
+  `Get-BsnHelp` opens a window of its own instead: the window stays left
+  to right, a line with Persian text starts at the right, and section
+  headers, the syntax, the examples and lines of English only start at
+  the left. The help decides, not the culture asked for: help that fell
+  back to English gets the window of `Get-Help`. The window has a box to
+  search in that marks its matches, and it closes with the console that
+  opened it. It runs on a thread and a runspace of its own, so the
+  command returns once the window is up, on PowerShell 7 as on Windows
+  PowerShell 5.1. Where `Get-Help` has no `-ShowWindow` (Linux, macOS)
+  `Get-BsnHelp` refuses it with a message, and in a restricted language
+  mode it leaves the window to `Get-Help`. The request to lay out the
+  window of `Get-Help` this way in the engine itself is tracked in
+  [PowerShell/PowerShell#28682](https://github.com/PowerShell/PowerShell/issues/28682).
+  [#54](https://github.com/BSVN/Lmt.Commons/issues/54)
 
 ## [Bsn.Host 0.3.0] - 2026-12-19
 

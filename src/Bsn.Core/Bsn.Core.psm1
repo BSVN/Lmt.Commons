@@ -34,6 +34,12 @@ $script:HelpDiscoverableModulePath = @{}
 # forbids creating a generic list.
 $script:XmlCopies = @()
 
+# The windows Get-BsnHelp opened for help that reads right to left
+# (Show-BsnHelpWindow): the thread, the task, the pipeline and the
+# runspace of each, until it is closed (Remove-BsnClosedHelpWindows). A
+# plain array, for the same reason as above.
+$script:HelpWindows = @()
+
 # The language mode of THIS module's session state, which decides what its
 # statements may do. A module an administrator trusts in a restricted
 # endpoint keeps FullLanguage while its callers do not; under a system-wide
@@ -62,5 +68,5 @@ foreach ($functionFile in $functionFiles) {
 # skipped. Nothing else in the loader needs it, and no help session can be
 # created in that mode anyway, so there is none left open to close.
 if ($script:LanguageMode -eq 'FullLanguage') {
-    $MyInvocation.MyCommand.ScriptBlock.Module.OnRemove = { Close-BsnHelpSession }
+    $MyInvocation.MyCommand.ScriptBlock.Module.OnRemove = { Close-BsnHelpSession; Remove-BsnClosedHelpWindows }
 }

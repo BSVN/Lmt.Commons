@@ -74,6 +74,14 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   every test passed. When you run Pester by hand, read its `Container
   failed` line next to the counts of the tests (see
   [AGENTS.md](AGENTS.md)).
+- **A test leaves the session as it found it, its UI culture included.**
+  A test that switches the culture of the session switches it back
+  (`AfterEach`), and a function it defined for the session is removed.
+- **A mock has the parameters of the command it replaces.** To intercept
+  a native cmdlet that the module calls by its qualified name, also with
+  a parameter your platform's cmdlet does not have, the test defines a
+  function with the cmdlet's full name and mocks that (see
+  [AGENTS.md](AGENTS.md)).
 - **A rename covers text, not only identifiers.** Tests pass parameters
   to child processes and to runner scripts as strings, so after renaming
   a parameter search its old name in every file type, not only in code

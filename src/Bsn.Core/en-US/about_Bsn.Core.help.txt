@@ -59,6 +59,15 @@ LONG DESCRIPTION
     as for Get-Help: commands, script files and about topics. For
     -Category it offers the help categories of the PowerShell version in
     use.
+
+    With -ShowWindow the help is shown in a window, as with Get-Help. The
+    window of Get-Help lays everything out left to right; for help that
+    reads right to left, Persian for example, Get-BsnHelp opens a window
+    of its own, where a line with Persian text starts at the right and
+    the headers and the English lines at the left. The window closes with
+    the console. On Linux and macOS Get-Help has no -ShowWindow, and
+    Get-BsnHelp refuses it there.
+
     How it works:
 
     The help engine records the help file it resolved for a command on

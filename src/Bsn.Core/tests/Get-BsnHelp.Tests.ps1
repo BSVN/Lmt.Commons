@@ -52,14 +52,17 @@ Describe 'Get-BsnHelp parameters' {
         $script:OwnContentParameter = @($script:Command.Parameters.Keys | Where-Object { $common -notcontains $_ })
     }
 
-    It 'declares exactly the content parameters of Get-Help, plus -UICulture' {
-        $expected = @($script:NativeContentParameter + 'UICulture' | Where-Object { $_ -inotin @('Online', 'ShowWindow') } | Sort-Object -Unique)
+    It 'declares exactly the content parameters of Get-Help, plus -UICulture and -ShowWindow' {
+        # -Online is left to Get-Help. -ShowWindow is Get-Help's own where
+        # Get-Help has it, on Windows; elsewhere Get-BsnHelp declares it all
+        # the same and refuses it, for Get-Help has none there (issue #54).
+        $expected = @($script:NativeContentParameter + 'UICulture', 'ShowWindow' | Where-Object { $_ -inotin @('Online') } | Sort-Object -Unique)
         $expected | Should -Not -BeNullOrEmpty
         Compare-Object -ReferenceObject $expected -DifferenceObject @($script:OwnContentParameter | Sort-Object -Unique) | Should -BeNullOrEmpty
     }
 
     It 'uses the parameter set names of Get-Help for the view switches' {
-        $expected = @($script:NativeCommand.ParameterSets.Name | Where-Object { $_ -inotin @('Online', 'ShowWindow') } | Sort-Object -Unique)
+        $expected = @($script:NativeCommand.ParameterSets.Name + 'ShowWindow' | Where-Object { $_ -inotin @('Online') } | Sort-Object -Unique)
         $expected | Should -Not -BeNullOrEmpty
         Compare-Object -ReferenceObject $expected -DifferenceObject @($script:Command.ParameterSets.Name | Sort-Object -Unique) | Should -BeNullOrEmpty
     }
@@ -70,9 +73,11 @@ Describe 'Get-BsnHelp parameters' {
         # array everywhere and splits where Get-Help takes one.
         foreach ($parameterName in $script:OwnContentParameter) {
             if ($parameterName -in @('UICulture', 'Parameter')) { continue }
+            if (-not $script:NativeCommand.Parameters[$parameterName]) { continue }
             $script:Command.Parameters[$parameterName].ParameterType | Should -Be $script:NativeCommand.Parameters[$parameterName].ParameterType -Because "the type of -$parameterName must be splattable onto Get-Help"
         }
         $script:Command.Parameters['Parameter'].ParameterType | Should -Be ([string[]])
+        $script:Command.Parameters['ShowWindow'].ParameterType | Should -Be ([System.Management.Automation.SwitchParameter])
     }
 
     It 'takes the UI culture as a CultureInfo, with -Language as its alias' {

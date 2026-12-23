@@ -493,6 +493,88 @@ before:
   - `TabExpansion2` is the oracle and the API: PSReadLine and the other
     hosts build on it. A real terminal (tmux with PSReadLine on Linux)
     confirmed the steps of the report: `Get-BsnHelp Sus` + Tab completes.
+- `Get-BsnHelp -ShowWindow`, and the window for help that reads right to
+  left (issue #54). The rules, each measured on Windows PowerShell 5.1,
+  PowerShell 7 and Linux:
+  - `Get-Help` has `-ShowWindow` on Windows only: the engine compiles it
+    out on Unix (`#if !UNIX` in `help/HelpCommands.cs`; on Linux the
+    parameter does not exist). `Get-BsnHelp` declares it everywhere,
+    since parameters do not vary by platform, and refuses it with an
+    error of its own where the native cmdlet has none. It asks the
+    NATIVE CMDLET for that, with `Get-Command -CommandType Cmdlet`: a
+    function that carries the full name of a cmdlet answers a lookup by
+    name, and has not its parameters.
+  - The window of `Get-Help` is `Microsoft.Management.UI.HelpWindow`
+    (`src/Microsoft.Management.UI.Internal/`): `HelpWindowHelper` shows
+    it on a window of a graphical host (`$Host.PrivateData['Window']`),
+    or on a NEW STA THREAD with `ShowDialog()`, so the command returns
+    at once and the window lives on. The whole help is ONE paragraph:
+    `ParagraphBuilder` collects the text in a StringBuilder with bold
+    spans for the section titles and cuts it into runs only where the
+    formatting changes. Nothing in it sets a direction: help in a
+    right-to-left script comes out in paragraphs that begin at the left
+    margin. The request to change that in the engine is
+    PowerShell/PowerShell#28682.
+  - Windows PowerShell 5.1 opens that window from the ISE only, never
+    from a console host, and from the help session it fails (a
+    NullReferenceException on the pipeline's MTA thread). On PowerShell 7
+    it opens from the help session, in the culture asked for.
+  - Whether help reads right to left is decided on its PROSE (synopsis
+    and description: `Get-BsnHelpProseText`), counting WORDS of a
+    right-to-left script against Latin words (`Test-BsnHelpTextRightToLeft`).
+    Not on everything a window shows: the full help of a command is
+    mostly code, and code is Latin in every language (Suspend-Computer
+    in fa-IR: 1193 Persian letters against 1733 Latin ones in its
+    window). Not by letters either: Persian prose names many identifiers
+    (315 letters against 268, but 81 words against 37). The culture only
+    decides whether to look at all, because its help may have fallen
+    back to English, which keeps the window of `Get-Help`.
+  - For such help `Get-BsnHelp` opens its own window
+    (`Show-BsnHelpWindow`): the window stays left to right; a line with
+    a word of a right-to-left script starts at the right, every other
+    line at the left (`Get-BsnHelpWindowLine`: a header is a line that
+    is not indented, code is the metadata of a parameter and the prompt
+    line of an example - `PS > command` on PowerShell 7, `PS C:\>command`
+    on Windows PowerShell 5.1, with no space after the `>`; consecutive
+    Persian lines of the file are joined into one paragraph). The text is
+    the console rendering of the full view (`Out-String -Width 1000`, so
+    that the window wraps), nothing is reworded.
+  - That window runs on a thread and a runspace of its own, through
+    public API only (no C#): a runspace says `ApartmentState = STA` and
+    `ThreadOptions = UseCurrentThread` BEFORE it is opened; the work of
+    a `Task` is the pipeline's `Invoke()` (which has two parameterless
+    overloads: the synchronous one answers a Collection), run on a new
+    STA thread with `RunSynchronously()` through a delegate made from
+    the method. PowerShell cannot run a script block on a thread that
+    has no runspace. With the apartment Unknown the engine moved the
+    pipeline to an MTA thread and WPF refused the window; without
+    UseCurrentThread, to a foreground thread of its own.
+  - The event handlers of that window are script blocks: the pipeline
+    runs with its runspace as the default runspace of its thread. But NO
+    script block may run when the process ends with the window open: the
+    engine has stopped the pipeline by then, and one called there throws
+    an exception nobody catches (measured: an unhandled
+    PipelineStoppedException from a handler of the Closed event ended the
+    process). The loop of an `Application` ends with its main window by
+    itself, so nothing handles that event.
+  - A message loop keeps the process alive as long as it runs, even on a
+    background thread: the render thread of WPF lives as long as the
+    dispatcher runs, and the window of `Get-Help` does the same to a
+    console that ends while it is open. So the window watches the state
+    of the runspace that asked for it and shuts its application down
+    when that runspace closes; the exit code of the console is kept.
+  - Objects of another session state are not handed into that runspace:
+    the lines are string arrays, and the script that makes the document
+    travels as TEXT (`$script:BsnHelpWindowDocumentScript`). That is also
+    what lets a test build the document where it runs and read every
+    paragraph's direction, weight and font.
+  - With `-ShowWindow` the lookup of the help session is the ordinary
+    one: a window is all that `-ShowWindow` answers, so that call cannot
+    say whether the session has the help at all (and for a name it does
+    not have, the caller's lookup has to run, or nothing would be
+    reported), and the help objects are what the window shows. Asked
+    from the session for a second time with `-ShowWindow` it would open a
+    SECOND window, in the culture of the caller.
 - XML command help of the culture folders (issue #55): `<culture>/<Module>-Help.xml`
   is built from the cmdlet pages of the online help by
   `tools/Build-BsnCommandHelp.ps1` (for `en-US` and `fa-IR`). It is a
@@ -688,6 +770,39 @@ before:
   a file from the `AfterAll` (host output is swallowed at `None`), and
   read `FailedContainersCount` next to the counts of the tests whenever
   Pester is run by hand.
+- A Pester mock is a proxy with the parameters of the command it
+  replaces: where a native cmdlet lacks a parameter, a mock of it cannot
+  take that parameter either (measured: a mock of
+  `Microsoft.PowerShell.Core\Get-Help` refused `-ShowWindow` on Linux).
+  To intercept a module-qualified native command in a test, the test
+  file defines a function with the cmdlet's FULL name
+  (`function global:Microsoft.PowerShell.Core\Get-Help`): it shadows the
+  qualified call from inside a module, on both editions and on Linux; a
+  `Mock -ModuleName` of it takes the function's parameters; not mocked,
+  it forwards through the cmdlet's own CommandInfo
+  (`& (Get-Command Get-Help -CommandType Cmdlet) @params` - `Get-Module
+  Microsoft.PowerShell.Core` lists nothing). Defined in `BeforeAll`,
+  removed in `AfterAll` with `Remove-Item -Path 'function:<full name>'`.
+- `Assert-MockCalled` has no `-Because`; only `Should` has.
+- A test that gives the session another UI culture puts it back in
+  `AfterEach`: for a later test, `-UICulture` for that culture then
+  equals the culture of the session, and the lookup takes the path of the
+  session's own culture, silently.
+- `@(...)` flattens an array by one level: `@([string[]]@('a','b'))` is
+  two strings, where one row is `, ([string[]]@('a','b'))`. And
+  `& $module { ... } $a, $b.c` passes ONE array, not two arguments: a
+  script block takes its arguments after `param()`.
+- An attribute may not stand between a function's comment and the
+  `function` keyword inside a block (a parse error, which fails the
+  container before any test runs). A suppression attribute goes right
+  after the brace, before `[CmdletBinding()]`, as `New-BsnHelpSession`
+  has it.
+- `Remove-Item -LiteralPath 'function:global:X'` is a silent no-op on
+  both editions (measured): `Remove-Item -Path 'function:X'` removes the
+  function.
+- The container of a file holds one error record that is `$null` even
+  when it passes (seen on untouched files too): read
+  `FailedContainersCount`, and Pester's own `Container failed: N` line.
 - `ConsoleKeyInfo` test data: the constructor takes three booleans (shift,
   alt, control), not a `ConsoleModifiers` value, and modifier flags must be
   resolved by name (`ConsoleModifiers` is Alt = 1, Shift = 2, Control = 4).
