@@ -73,10 +73,15 @@ Get-BsnHelp [[-Name] <string>] [-UICulture <CultureInfo>] [-Path <string>]
 Get-BsnHelp [[-Name] <string>] [-UICulture <CultureInfo>] [-Path <string>]
             [-Category <string[]>] [-Component <string[]>] [-Functionality <string[]>]
             [-Role <string[]>] -Parameter <string[]> [<CommonParameters>]
+
+Get-BsnHelp [[-Name] <string>] [-UICulture <CultureInfo>] [-Path <string>]
+            [-Category <string[]>] [-Component <string[]>] [-Functionality <string[]>]
+            [-Role <string[]>] -ShowWindow [<CommonParameters>]
 ```
 
-`-Online` and `-ShowWindow` are not forwarded: they open help outside the
-console. Use `Get-Help` for them.
+`-Online` is not forwarded: it opens the help on the web, outside the
+console. Use `Get-Help` for it. `-ShowWindow` is forwarded, and has a
+window of its own for help that reads right to left (see below).
 
 ## Parameters
 
@@ -105,6 +110,59 @@ console. Use `Get-Help` for them.
   Wildcards are allowed. Several parameters can be given at once on every
   PowerShell version: where `Get-Help` takes one parameter name per call
   (Windows PowerShell 5.1), they are looked up one after the other.
+- **ShowWindow** - shows the help in a window of its own, to read and to
+  search in. It is the `-ShowWindow` of `Get-Help`, in a parameter set of
+  its own there as well: it cannot be combined with `-Full`, `-Detailed`,
+  `-Examples`, `-Parameter` or `-Online`. Which window it is: on Windows,
+  for help that reads right to left, a window of `Bsn.Core` (see below), on
+  PowerShell 7.6 and later; for other help the window of `Get-Help`, which
+  Windows PowerShell 5.1 opens from the ISE only. On Linux the window of
+  `Bsn.Core` shows every help: it needs PowerShell 7.6 or later, GTK 4.12
+  or newer, and a display. On macOS, and in a session that has none of
+  that, `Get-BsnHelp` refuses it and says why.
+
+## A window for help that reads right to left
+
+The window of `Get-Help -ShowWindow` lays everything out left to right: it
+puts the whole help into one paragraph, whatever language the help is in.
+For help that reads right to left, Persian for example, `Get-BsnHelp`
+opens a window of its own instead, laid out line by line:
+
+- a line with Persian text starts at the right and wraps there;
+- a section header, the syntax, an example and every line of English only
+  start at the left;
+- the window itself stays as it is, with a box to search in that marks
+  exactly its matches in the text and moves from one to the next. The
+  text can be selected and copied.
+
+The help decides, not the culture you asked for: asked for `fa-IR`, a
+command without Persian help falls back to English, and English help gets
+the window of `Get-Help`.
+
+```powershell
+Get-BsnHelp about_Bsn.Core -UICulture fa-IR -ShowWindow
+```
+
+The Persian about topic in that window, on PowerShell 7.6 and later, on
+Windows and on Linux. Without `-UICulture` it is the culture of the session
+that decides: in a session whose UI culture reads right to left, the same
+window opens for the Persian help `Get-Help` finds on its own. On Windows
+PowerShell 5.1 `-ShowWindow` is `Get-Help`'s own, whatever the help reads
+like.
+
+On Linux `Get-Help` has no `-ShowWindow`, so there this window shows every
+help, English included. It needs GTK 4.12 or newer and a display: over SSH
+without a forwarded one there is nothing to open a window on, and
+`Get-BsnHelp` says so instead of failing. On macOS `Get-BsnHelp` opens no
+window. The window is a .NET MAUI window, on WPF on Windows and on GTK 4
+on Linux. The request to give `Get-Help` a window on Linux and macOS is
+tracked in
+[PowerShell/PowerShell#28683](https://github.com/PowerShell/PowerShell/issues/28683).
+
+The window closes with the Escape key and with the console that opened it.
+The request to lay out the window of `Get-Help` this way in the engine
+itself is tracked in
+[PowerShell/PowerShell#28682](https://github.com/PowerShell/PowerShell/issues/28682).
 
 ## Outputs
 
@@ -165,8 +223,14 @@ next to the script (`nl-NL\build.ps1-help.xml`).
 
 ## Notes
 
-- `-Online` and `-ShowWindow` are not forwarded: they open help outside
-  the console. Use `Get-Help` for them.
+- `-Online` is not forwarded: it opens the help on the web, outside the
+  console. Use `Get-Help` for it.
+- `-ShowWindow` is the window of `Get-Help` for help that reads left to
+  right, on PowerShell 7 on Windows. Windows PowerShell 5.1 opens that
+  window from the ISE only, and has no window of `Bsn.Core`: there
+  `-ShowWindow` is exactly the `-ShowWindow` of `Get-Help`. Help that reads
+  right to left gets the window of `Bsn.Core` on PowerShell 7.6 and later
+  (see above), and on Linux every help does.
 - `$PSDefaultParameterValues` entries written for `Get-Help` do not apply
   to `Get-BsnHelp`. Keys for `Get-BsnHelp` do, which sets a default
   language for the session:
@@ -210,6 +274,10 @@ session. A culture-specific lookup needs a help session of its own, and the
 language mode of this module (ConstrainedLanguage) does not allow creating
 one. Without -UICulture, Get-BsnHelp works like Get-Help here.
 ```
+
+The window of `Bsn.Core` cannot be loaded in that mode either, so there
+`-ShowWindow` is `Get-Help`'s own on Windows, which lays everything out
+left to right, and is refused on Linux, where `Get-Help` has none.
 
 ## See also
 

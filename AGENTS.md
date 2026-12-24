@@ -67,6 +67,35 @@ copying an existing module by hand:
   tests or engines, read each CI job's own `Tests Passed` line and its skip
   count, and compare them across the runners; eight Unix system tests once
   skipped themselves in CI while every job stayed green.
+- **The install step of CI runs the whole suite.** `./build.ps1 -Bootstrap`
+  installs what is missing and then falls through to the default tasks, so
+  every runner runs the suite twice: once in the install step, and once in
+  the test step. On Linux only the second is under the virtual display.
+  The suite has to pass there with NO display as well, and a failure in
+  the install step skips the real test step, so the job shows the one
+  failed step and no `xvfb-run` anywhere in its log. Reproduce the
+  condition in WSL with `DISPLAY` and `WAYLAND_DISPLAY` unset and
+  `XDG_RUNTIME_DIR` pointing at an empty folder: GDK finds WSL's Wayland
+  socket by its default name otherwise. The first CI run of the help
+  window showed it - one test took "the window cannot be shown" for "the
+  assembly is not loaded" (`Test-BsnHelpTextRightToLeft` answers wherever
+  the assembly is loaded, and on Linux the state loads it before it looks
+  for a display), and the window tests of WSL had only ever run with one.
+- **A red macOS job is not proof that the tests failed either.** macOS
+  runners are scarce: a `macos-latest` job can wait in the queue and be
+  cancelled after fifteen minutes without ever getting a runner - three
+  times in a row on #61 (Dec 23), while every `main` push around it got
+  one, once only after ten minutes. GitHub annotates such a job "The job
+  was not acquired by Runner of type hosted even after multiple
+  attempts" and "Due to capacity constraints, jobs targeting macOS arm64
+  runners may experience longer queue times"
+  (`gh api repos/<repo>/check-runs/<job id>/annotations`); the job has
+  no runner name and no steps, and `fail-fast: false` keeps the other
+  jobs green. Tell it from a real failure by those signs, never by the
+  red mark. Request it again (`gh run rerun <run id> --failed`); if it
+  stays cancelled, say that macOS has not run the change - the job on
+  `main` after the merge is its macOS verification (for #60: 176 passed,
+  7 skipped, exactly as predicted).
 
 ## Quality gate (must stay green)
 
@@ -76,9 +105,10 @@ copying an existing module by hand:
   `PSAvoidUsingComputerNameHardcoded`; suppress per test file with the
   script-level attribute + empty `param()` at the top (see
   `src/Bsn.SystemManagement/tests/Suspend-Computer.Tests.ps1`).
-- Analyzer on C#: keep `src/**/*.cs` warning-free for netstandard2.0
-  (the only target); `dotnet build` runs as part of every build task and
-  fails the pipeline on errors.
+- Analyzer on C#: keep `src/**/*.cs` warning-free, for netstandard2.0
+  (the target of every interop project but Bsn.Core's, which has
+  net10.0 and net10.0-windows); `dotnet build` runs as part of every
+  build task and fails the pipeline on errors.
 - Keep .ps1/.psm1 files ASCII-only (no em-dashes, curly quotes) to avoid
   encoding/BOM analyzer issues.
 
@@ -110,7 +140,11 @@ before:
 
 - C# interop code lives in real .NET projects, one per module
   (`src/<Module>/<Module>.csproj`, netstandard2.0, output to
-  `src/<Module>/lib/`). The module loaders load the DLL through the shared
+  `src/<Module>/lib/`) - with one exception by decision: Bsn.Core's help
+  window (`Bsn.Core.csproj`) is a .NET MAUI window, which has no
+  netstandard2.0 build, and targets `net10.0` and `net10.0-windows` into
+  `lib/linux` and `lib/windows` (see "Get-BsnHelp -ShowWindow"). The
+  module loaders load the DLL through the shared
   private `Import-BsnInteropAssembly` helper in Bsn.Common (invoked from each
   psm1) - deliberately NOT via `RequiredAssemblies`: same-version reimports
   (`Import-Module -Force`) reuse the loaded assembly, and cross-version
@@ -165,6 +199,25 @@ before:
   `$env:OS` fallback for old Windows PowerShell. Do not duplicate it in
   consumer modules; module loaders prefer the repo sibling during development
   and fall back to the gallery copy.
+  Bsn.Core is the one module that declares no RequiredModules, on purpose:
+  only its help window needs Bsn.Common, Get-BsnHelp alone does not, and a
+  requirement in a manifest is a condition of importing at all. PowerShell
+  does not find a required module that merely sits next to the importing
+  one (measured: Windows PowerShell 5.1 in a restricted session, importing
+  Bsn.Core by the path of its manifest: "The required module 'Bsn.Common'
+  is not loaded"), so with one the module no longer imported where no
+  Bsn.Common 0.1.2 is on the module path, and it must
+  (Get-BsnHelp.LanguageMode.Tests.ps1). `Get-BsnHelpCommonModule` looks
+  for it when the window is asked for, and answers the newest at hand
+  whose loader takes `-RelativePath`: loaded, else next to the module,
+  else on the module path; too old or missing is the window's reason, as
+  a missing display is. A module imported from inside a module is that
+  module's own, on both editions (measured with a module of the lab's
+  own): the caller's `Get-Module` does not list it, `Get-Module -All`
+  shows it as nested, and its commands are not the caller's - so that
+  lookup leaves the session as it found it, an older copy loaded in it
+  included. The rule: the dependency of an optional feature is looked for
+  where the feature is asked for, never written into the manifest.
 - PowerShell keyword types (`enum`/`class`) have empirically verified rules
   in this repo (bisected on PS 5.1 and PS 7 - see CHANGELOG):
   - Define the type in the same compilation unit (file) as code that uses
@@ -493,6 +546,512 @@ before:
   - `TabExpansion2` is the oracle and the API: PSReadLine and the other
     hosts build on it. A real terminal (tmux with PSReadLine on Linux)
     confirmed the steps of the report: `Get-BsnHelp Sus` + Tab completes.
+- `Get-BsnHelp -ShowWindow`, and the window for help that reads right to
+  left (issue #54). The rules, each measured on Windows PowerShell 5.1,
+  PowerShell 7 and Linux:
+  - `Get-Help` has `-ShowWindow` on Windows only: the engine compiles it
+    out on Unix (`#if !UNIX` in `help/HelpCommands.cs`; on Linux the
+    parameter does not exist). `Get-BsnHelp` declares it everywhere,
+    since parameters do not vary by platform; where the native cmdlet has
+    none, the window of this module shows the help instead (Linux), or
+    the parameter is refused with an error of its own (macOS, or a session
+    that cannot show that window). It asks the
+    NATIVE CMDLET for that, with `Get-Command -CommandType Cmdlet`: a
+    function that carries the full name of a cmdlet answers a lookup by
+    name, and has not its parameters. The engine's own sample profile
+    (PSReadLine 2.4.5) binds F1 to `Get-Help <name> -ShowWindow` with no
+    platform check: on Linux, F1 ends in that binding error.
+  - The window of `Get-Help` is `Microsoft.Management.UI.HelpWindow`
+    (`src/Microsoft.Management.UI.Internal/`): `HelpWindowHelper` shows
+    it on a window of a graphical host (`$Host.PrivateData['Window']`),
+    or on a NEW STA THREAD with `ShowDialog()`, so the command returns
+    at once and the window lives on. The whole help is ONE paragraph:
+    `ParagraphBuilder` collects the text in a StringBuilder with bold
+    spans for the section titles and cuts it into runs only where the
+    formatting changes. Nothing in it sets a direction: help in a
+    right-to-left script comes out in paragraphs that begin at the left
+    margin. The request to change that in the engine is
+    PowerShell/PowerShell#28682.
+  - Windows PowerShell 5.1 opens that window from the ISE only, never
+    from a console host, and from the help session it fails (a
+    NullReferenceException on the pipeline's MTA thread). On PowerShell 7
+    it opens from the help session, in the culture asked for.
+  - Whether help reads right to left is decided on its PROSE (synopsis
+    and description: `Get-BsnHelpProseText`), counting WORDS of a
+    right-to-left script against Latin words (`Test-BsnHelpTextRightToLeft`).
+    Not on everything a window shows: the full help of a command is
+    mostly code, and code is Latin in every language (Suspend-Computer
+    in fa-IR: 1193 Persian letters against 1733 Latin ones in its
+    window). Not by letters either: Persian prose names many identifiers
+    (315 letters against 268, but 81 words against 37). The culture only
+    decides whether to look at all, because its help may have fallen
+    back to English, which keeps the window of `Get-Help`.
+  - Which window `-ShowWindow` opens is one answer of one function,
+    `Get-BsnHelpWindowState`, asked once per instance of the module and
+    mocked as such by the routing tests (which therefore run the same on
+    every platform and edition):
+    Windows PowerShell 5.1: `Get-Help`'s own, always (that edition runs
+    on .NET Framework, where the window of this module cannot exist).
+    Windows, PowerShell 7.6 and later: the window of this module for help
+    that reads right to left, `Get-Help`'s own for the rest (on 7.0 to
+    7.5 `Get-Help`'s own for everything, silently: the assembly needs
+    .NET 10). Linux, 7.6 and later: the window of this module for every
+    help, since `Get-Help` has no `-ShowWindow` there (the request to
+    give it one is PowerShell/PowerShell#28683). macOS: refused, by
+    choice, and before anything is looked for: `$IsMacOS` comes ahead of
+    the lookup of Bsn.Common, so a user there is never sent to install a
+    module no window of theirs can use (a test of the macOS runner holds
+    it). A restricted language mode: `Get-Help`'s own on Windows,
+    refused on Linux.
+  - For such help `Get-BsnHelp` opens its own window
+    (`Show-BsnHelpWindow`): the window stays left to right; a line with
+    a word of a right-to-left script starts at the right, every other
+    line at the left. The text is the console rendering of the full view
+    (`Out-String -Width 1000`, so that the window wraps), nothing is
+    reworded; the assembly cuts it into lines (a header is a line that
+    is not indented, code is the metadata of a parameter and the prompt
+    line of an example, `PS > command` on PowerShell 7 and
+    `PS C:\>command` on Windows PowerShell 5.1; consecutive right-to-left
+    text lines are joined into one paragraph). The text can be selected
+    and copied, and a search marks exactly its matches in the text and
+    moves from one to the next (the document is a `HelpDocumentView`, a
+    custom view: see the backends below).
+  - Parity with the first window of this module, the one written in
+    PowerShell and WPF (up to commit `41de15f`), audited line by line
+    against its code when the MAUI window replaced it. The MAUI window
+    has all of it: the title `<name> Help`; 820x640, at least 420x240;
+    centred on the screen the mouse is on (Windows: on Linux the
+    compositor places a window, GTK 4 has no call for it); Segoe UI 14;
+    one paragraph per line, a line that reads right to left as a
+    right-to-left paragraph; headers bold; code in Consolas (on Linux
+    the monospace font of the system); the search's matches in khaki; a
+    search box 240 wide that searches as the user types; the count of
+    the matches in grey; Escape closes; the window closes with the
+    console that opened it; the text can be selected and copied. What
+    differs, on purpose: Windows PowerShell 5.1 has no window of this
+    module (the routing decision of the maintainer: there `-ShowWindow`
+    is `Get-Help`'s own), where the first window opened there too; and
+    the windows close when the module is removed, where the first window
+    stayed open then.
+  - The window is driven from OUTSIDE its process by the UI tests
+    (`src/Bsn.Core/tests/ui`, `Get-BsnHelp.Window.Appium.ps1`), through
+    an Appium server (https://appium.io): with the WinCore driver on
+    Windows (UI Automation) and the Linux driver on Linux (AT-SPI, the
+    accessibility bus of GNOME and KDE). `./build.ps1` does not run them
+    - their file is named without `.Tests` on purpose; CI runs them on
+    windows-latest and, in a headless KWin, on ubuntu-latest
+    (`CI.yml`); `tests/ui/README.md` says how to run them by hand. The
+    rules, each measured:
+    - The tests speak the WebDriver protocol to the server themselves
+      (`Appium.Client.ps1`): no client package, and the same file on both
+      platforms. Execute methods go to `/session/:id/execute/sync`
+      (`/execute/script` is gone from Appium 4), and a POST without
+      arguments still takes `{}` as its body.
+    - An Appium server started from a script and kept alive holds the
+      handles of the shell that ran the script, and the caller of that
+      shell does not return until the server is stopped (measured: a
+      command of the harness never came back). Start it on `node` with
+      the entry file of the package, and stop it in the same step, as CI
+      does.
+    - Both drivers inject REAL input - WinCore through `SendInput`, the
+      Linux driver through its native helper and the compositor - and it
+      reaches whichever window of the desktop has the keyboard. So a
+      test asks first whether the help window has it (UI Automation's
+      `FocusedElement`, by process, on Windows; `/element/active` in the
+      session on Linux) and skips with the reason when another window
+      has. The first run on the desktop of the maintainer typed Ctrl+A
+      and Ctrl+C into whatever had the keyboard there and overwrote the
+      clipboard. On Windows the clipboard is read and put back through
+      the driver; on Linux the copy is proven by pasting it, because the
+      driver's clipboard needs the driver's extension of GNOME Shell.
+    - GTK reports no id for a widget made in code: GTK 4.22 has getters
+      for the buildable id and for the accessible id, and no setter -
+      GtkBuilder sets them, from its files. The GTK backend maps
+      `AutomationId` to the widget's name, which AT-SPI does not show.
+      So the controls are found on Linux by what AT-SPI reports: their
+      names, roles and place in the tree (the panel that holds the label
+      `Find:` is the search bar; its `text` is the search box and its
+      second label the count; the document is the `text` of the scroll
+      pane), and on Windows by `accessibility id`. One table holds both.
+    - The document is 1294 px tall in a 640-px window: an element click
+      lands at its centre, below the window, on whatever lies there. The
+      keyboard reaches it instead - `windows: setFocus` on Windows, Tab
+      on Linux, where the window opens with the search box focused - and
+      the tests never click it. The buttons are clicked by their action.
+    - A search box of WPF takes one line of a pasted text; a search box
+      of GTK takes a text of many lines as one.
+    - Typing answers when the driver has INJECTED the keys, not when the
+      window has made them into text. The first run of the Windows UI
+      step on the hosted runner read the count of a search while the
+      search box still held its first letter (`32 match(es)`, for a
+      search whose count is 13); the same file had passed on three faster
+      machines and never shown it. So nothing that depends on typed text
+      is read before `Wait-BsnAppiumText` has answered for the box that
+      was typed into. The box is what is watched, not the count: the
+      window counts in the very handler of the text change
+      (`HelpWindowPage.ShowSearch`), so once the box holds the text the
+      count is its count. `tests/ui/Appium.Client.Tests.ps1` pins the
+      wait in `./build.ps1` on every runner, with the driver mocked - the
+      one file under `tests/ui` that runs there, since it needs no
+      server. The wait was also proven against a window made slow on
+      purpose (a wrapper around `Invoke-BsnAppiumRequest` answering the
+      box and the count 1.5 s behind the injected keys): without it the
+      test failed with the very message CI printed; with it, 6 of 6 and
+      no stale answer reaching a read of the count.
+    - To attach on Linux, the app has to publish its tree: the test
+      starts the console of the window with `GTK_A11Y=atspi`, as the
+      driver does for an app it launches, and the driver switches
+      accessibility on at the bus (and leaves it on: put it back on a
+      desktop that had it off). A locked screen gives the Linux driver no
+      keyboard (Mutter: "Session creation inhibited"); `appium driver
+      doctor linux` says so, and `loginctl unlock-session` unlocks the
+      screen. The driver's own CI runs on GitHub-hosted `windows-latest`
+      runners, as these tests do.
+    - In a session that nobody sits at, a bare Mutter leaves a new window
+      without the keyboard (`/element/active`: no element has the
+      focus), so every test that types skips by the rule above (measured
+      in WSL: 2 passed, 4 skipped). The driver's doctor names GNOME's
+      remedy (`APPIUM_LINUX_FOCUS_NEW_WINDOWS=1` in the environment of a
+      GNOME Shell that loads the driver's extension). KWin needs none of
+      it: a headless `kwin_wayland --virtual` gives a new window the
+      keyboard and offers the clipboard to every program (measured: 6 of
+      6), and two variables in its environment spare the helper a desktop
+      file. So CI's session is KWin, as the driver's own
+      `.github/scripts/headless-kwin.sh` makes it.
+    - Both CI steps were played as the workflow has them - extracted from
+      the YAML, with a runner's variables - before they went to CI: 6 of
+      6 on Windows, 6 of 6 in WSL. `appium driver install` refuses a
+      driver that is installed already, so each step installs only what
+      `appium driver list --installed` does not show.
+    - `npm install` in a workflow carries `--ignore-scripts`: SonarCloud
+      fails the gate without it (S6505), and for Appium 4.1.0 it changes
+      nothing. Measured over the tree that command installs, 205 package
+      manifests: none has a script npm runs on an install; 15 have
+      `prepare`, which npm runs for a package from a folder or a
+      repository, never one from the registry. `appium driver install`
+      runs npm its own way instead (`appium/build/lib/utils/npm.js`:
+      `--no-progress --no-audit --save-exact --global-style
+      --no-package-lock`, with scripts): the Linux driver's tree, 88
+      packages, has no such script, and the WinCore driver's, 85, exactly
+      one - `koffi`, which loads with no native file at all, so the driver
+      works either way.
+    - Linux UI tests can also run on a real desktop: the Ubuntu 26.04 VM
+      of the maintainer (GNOME 50 on Wayland) passed 6 of 6 with the
+      screen unlocked. A locked screen gives the driver no keyboard.
+    - The NUnit UI tests (`tests/ui/csharp`, `Bsn.Core.UiTests.csproj`)
+      drive the window from outside too, on Appium's official client for
+      .NET, with the window opened in the test's OWN process by
+      `HelpWindowHost` - as the unit tests open it. So coverlet measures
+      what the driving exercises (the handlers of the page, the key
+      handler of the window, the scroll to a match), and the tests hold
+      what the driver reads against what the window says of itself
+      (`HelpWindowHost.CurrentMatch` is the seam for the match Next and
+      Previous moved to). Their Cobertura report is written by
+      `Run-UiTests.ps1 -CoverageReport` to
+      `out/csharp-coverage.Bsn.Core.Window.xml` in the UI steps of CI, and
+      the uploads of the job take it with the build's. The project is
+      under `src`, so `./build.ps1` compiles it on every runner, and under
+      `tests/ui`, so the Test task does not run it. Measured:
+      - The client is the package `Appium.WebDriver` (9.1.0, on Selenium
+        4.50) and its assembly is `Appium.Net`. `AppiumDriver` is
+        abstract, and takes capabilities, not options: a one-class
+        subclass answers for both desktop drivers, given
+        `options.ToCapabilities()` (`WindowsDriver` alone takes the
+        options). The driver's name is the `AutomationName` property; the
+        same capability given as an option is refused.
+      - A driver's own commands go through `ExecuteScript`, with the
+        element itself as the argument (`windows: setFocus`), and answer
+        a string (`windows: getClipboard`: base64). `windows:
+        getFocusedElement` is no command of the WinCore driver.
+      - An element has a `Size`, no `Rect`.
+      - Selenium's `By.Name` is not the protocol's `name` strategy: it
+        sends a CSS selector, which the Linux driver does not have
+        ("Locator Strategy 'css selector' is not supported for this
+        session"). The label `Find:` has an XPath like the other controls.
+      - Code that exists on Windows only (`#if BSN_UITESTS_WINDOWS`) must
+        be CALLED under the same `#if`: a runtime `if (OnWindows)` around
+        it does not keep the Linux build from compiling it
+        (`NativeHandle` was not defined there).
+      - On Linux a button that was clicked has the keyboard afterwards:
+        before Enter is pressed in the search box, the keyboard is put
+        back there - a click in the box, as a user does, then a walk with
+        Shift+Tab where the click did not do it.
+      - On Linux the tests need `GTK_A11Y=atspi` in the environment
+        `dotnet test` is started with; a fixture says so and is ignored
+        otherwise.
+      - `Run-UiTests.ps1` prints the counts as `NUnit UI tests: passed N,
+        failed M, skipped K, total T`, read from either shape the runner
+        prints them in: the runner of SDK 10 at normal verbosity (`Total
+        tests: 6`, `Passed: 6`, and a line for each count that is not
+        zero), or the logger (`Passed!  - Failed: 0, Passed: 6,
+        Skipped: 0, Total: 6`). A parser that knows one shape only fails
+        a perfect run.
+      - The keyboard guard is strict on both platforms now: "no element
+        has the keyboard" is no answer to type on - the keys would go to
+        whichever window is in front when they arrive. A window just
+        shown is not at once the one that has the keyboard, so the answer
+        is waited for, up to five seconds, and only a window of the
+        test's own process having it is a yes. Before that rule, one run
+        in three typed `help` into a box that never held it; the guard
+        had let it through on "no element has the keyboard", and where
+        the keys went is not known. On a desktop that was in use at the
+        moment, two rounds in three then had injected text arrive with
+        its first two characters in the other order
+        (`Get-BsnHelpn othing-...` for ` nothing-...`), after dozens of
+        clean rounds on an idle one: the wait reported the box as it was
+        instead of reading a wrong count.
+    - A round of these tests opens about ten windows and injects real
+      input. Repeated rounds belong in a headless session (the KWin of
+      WSL, with a runtime directory of its own, shows nothing on the
+      desktop of Windows) or on the runners of CI - never in the
+      background on a desktop somebody is working at. (Measured once:
+      eight rounds in the background opened the help window about eighty
+      times over the maintainer's work.)
+  - The window is C# and XAML: `src/Bsn.Core/Bsn.Core.csproj`, two targets
+    from one source (`net10.0-windows` into `lib/windows` on the WPF
+    backend, `net10.0` into `lib/linux` on the GTK4 backend; both of
+    dotnet/maui-labs, experimental: every published version is a
+    `0.1.0-preview`). The module loads the folder of the running OS
+    through `Import-BsnInteropAssembly -RelativePath` of Bsn.Common,
+    lazily, with the first `-ShowWindow` (Get-BsnHelpCommonModule answers
+    the Bsn.Common at hand; Bsn.Core requires none in its manifest: see
+    the shared helpers above). Rules, each measured (pwsh 7.7.1 on Windows,
+    pwsh 7.6.5 in WSL on Ubuntu 26.04 with GTK 4.22):
+    - MAUI can be hosted inside pwsh: one application on a thread of
+      its own (an STA thread on Windows), started by the first window.
+      The command returns once the window is mapped (about half a second
+      the first time, about 60 ms for a window after that), the console
+      stays free, window after window opens on that thread, and a
+      process ends with its console and keeps its exit code with a
+      window open (the thread is a background thread; no script block
+      runs there).
+    - The pointer is the system's: the backends hook no window messages
+      and hide no cursor, and the pointer shows over the window as over
+      any other (seen on the screen). A reading of `GetCursorInfo` is no
+      instrument for it while the pointer is in its hidden-while-typing
+      state: it answers "not showing" over every window then.
+    - The application outlives its last window ON PURPOSE, because the
+      platform allows one per process: `ShutdownMode.OnExplicitShutdown`
+      on WPF; one `Hold()` on the GTK application, without which
+      `Run()` returns when the last window closes and GTK stays on the
+      thread that initialized it.
+    - On Linux GTK ends the WHOLE PROCESS when it cannot open a display
+      ("Failed to open display", exit code 1): the session's shell. So
+      nothing of GTK is started before a display is known to be
+      reachable from the environment alone (`LinuxDisplay`: the Wayland
+      socket under `$XDG_RUNTIME_DIR`, or the X11 socket of `DISPLAY`).
+    - The same end, as silent, comes of `GDK_BACKEND` SET to an empty
+      value (measured on GTK 4.22, with a Wayland socket and a DISPLAY at
+      hand): empty, blank or commas only - exit code 1 and not a word,
+      where `x11,` and `wayland,x11` are fine. GTK does not fall back to
+      its defaults then; "not set" and "set to nothing" are different
+      sessions to it. `LinuxDisplay` (`src/Help/LinuxDisplay.cs`, compiled
+      for both targets and unit tested on every system: it reads the
+      environment and two sockets, no GTK) refuses such a session, with
+      the whole reason - which says to import Bsn.Core again, because the
+      module looks at the session once per import
+      (`Get-BsnHelpWindowState`); the reason about a missing display says
+      so too. Its tests (`LinuxDisplayTests`) take `GDK_BACKEND` away with
+      the display (`WithoutADisplay`): the tests of "the default backends"
+      are about a session that asked for none, and a session can have the
+      variable - one started for a headless compositor exports
+      `GDK_BACKEND=wayland`, and under it those tests failed (measured,
+      once the unit tests were run under that session); a test that wants
+      a backend sets it after.
+    - The application id on the session bus is one per process and a
+      valid D-Bus name: no element of it may begin with a digit (GTK
+      rejects "io.bsn.bsn-core.1234" and creates no application).
+    - A variable set with `$env:X = ...` or
+      `Environment.SetEnvironmentVariable` is NOT in the C environment
+      on Unix (measured on .NET 10: `getenv` answers "unset" after
+      both; a child process does get it). Native libraries read
+      `getenv`: call libc `setenv` (the assembly does, for GDK_DISABLE).
+      Each reaches one side only (measured): a variable set with libc
+      `setenv` is in the parent's `getenv` and in NO child, and one set
+      the .NET way is in every child and not in the parent's `getenv`.
+    - Taking a variable AWAY is `Remove-Item Env:name` (or
+      `[NullString]::Value`), never `$null` (measured on PowerShell
+      7.7.1 and 7.6.5): `[Environment]::SetEnvironmentVariable(name,
+      $null)` leaves the variable SET to an empty string - a literal, a
+      variable and a hashtable value alike - where Windows PowerShell
+      5.1 removes it (an empty value deletes there, and 5.1 does not run
+      on Unix). In C# a null is a real one. An empty `GDK_BACKEND` is
+      the case where the difference ends a process (the bullet above).
+    - The console is the user's: GTK's layout warnings and Mesa's
+      complaints went to stderr in WSL. The warnings go to the trace now
+      (a GLib writer function for GTK 4's structured logging - its
+      messages carry a timestamp -, a handler for the older `g_log`).
+      Mesa's complaints are not GLib's, and nothing of this module
+      catches them: GDK's OpenGL is switched off up front instead
+      (`GDK_DISABLE=gl`, `GtkEnvironment`), wherever the user disabled
+      nothing of the kind. That was a rule for WSL at first, where the
+      compositor hands a client no GPU; the first CI run on the virtual
+      X server of the Linux runners (Mesa 26.2) showed that it is a rule
+      for every session without a render device - VNC, xrdp, a machine
+      without a GPU - only with other words ("MESA-EGL: warning: DRI3
+      error: Could not get DRI3 device"). Measured on each: with `gl`
+      off, the messages stop and the window comes up.
+      `EGL_LOG_LEVEL=fatal` was not enough (ZINK's error stays). The
+      variable goes into the C environment for GTK, and is taken out of
+      the managed one again once GTK is up (`Release`): a child of the
+      session inherits what the session had (measured: the session []
+      after, the C environment [gl], the child []).
+    - The backends are previews and have gaps, each measured on the WPF
+      backend: a `Label` with `FormattedText` is not laid out as one
+      text (the spans came out larger than the text and the lines
+      overlapped, with or without a font on every span), and a
+      `Label`'s background is not drawn (only Border, BoxView, Button,
+      Entry, Picker and SearchBar map one). Neither backend has text
+      that can be selected: a `Label` is a TextBlock or a Gtk.Label, an
+      `Editor` a plain TextBox on WPF (a Gtk.TextView on Linux), and
+      MAUI 10 has no selectable label at all. So the document is a
+      custom view with a handler per platform
+      (`HelpDocumentView`, `HelpDocumentHandler.*.cs`): a WPF
+      `FlowDocumentScrollViewer` with a flow document on Windows - the
+      control the first window had: selection, a direction per
+      paragraph, a background behind each match - and a `Gtk.TextView`
+      with tags on Linux, where a `Gtk.TextTag` carries a direction, a
+      justification, a weight, a family and a background. How it is
+      done, each measured:
+      - the handler derives from the backend's base, which is
+        `Microsoft.Maui.Handlers.WPFViewHandler<IVirtual, TPlatform>`
+        (namespace `Microsoft.Maui.Handlers`, not the backends' own) and
+        `...Linux.Gtk4.Handlers.GtkViewHandler<IVirtual, TPlatform>`;
+        it overrides `CreatePlatformView()`, holds a `PropertyMapper`
+        over `ViewHandler.ViewMapper` keyed by `nameof(...)` of the
+        interface's properties, and is registered in
+        `builder.ConfigureMauiHandlers(h => h.AddHandler<...>())` after
+        the backend's own registration. The mapper runs for the initial
+        values too, so it is where the document is first made.
+      - the virtual view is a `View` that implements an interface with
+        the properties (`IHelpDocumentView`: Lines, Search,
+        CurrentMatch), each a `BindableProperty`.
+      - WPF and MAUI both have a `Thickness`, a `FlowDirection` and a
+        `ScrollBarVisibility`: alias WPF's in that file.
+        `FlowDocumentScrollViewer` has neither `IsReadOnly` nor
+        `SelectAll()`: it never edits, and it selects through
+        `Selection.Select(start, end)`; `Run.Background` marks a match,
+        and `Run.BringIntoView()` brings it into view.
+      - GirCore hands text positions out as `out var` (`GetEndIter(out
+        var end)`); a tag goes on the buffer's table
+        (`buffer.TagTable.Add(tag)`); its offsets count characters, so
+        a match's range is read from the buffer around the insert, not
+        counted from the string.
+    - Facts of the WPF backend, each measured on the window:
+      - It makes the window handler ITSELF for its first window (a
+        `new WindowHandler()` in the backend's
+        `ApplicationExtensions.CreatePlatformWindow`) and takes one from
+        the handlers for the next: a handler of this module registered
+        for `Window` would run for every window but the first. Both kinds
+        run the handler's static `Mapper` when they are given the window,
+        before `Show()`: one entry there does for every window. It
+        centres them (`CenterWindowsOnScreen`), as the first window of
+        this module was centred by its XAML: measured without the entry
+        at 78,78 and at 130,130, where Windows puts a new window, and
+        with it at 3430,376, the centre of the screen the mouse is on.
+        The entry has to be in before the backend makes that handler:
+        added in `ConfigureMauiHandlers`, it came too late for the first
+        window (the second centred, the first not); the constructor of
+        the application is early enough.
+      - It maps no `AutomationId` of its stock controls to UI Automation
+        (measured: the search box had none). Every handler chains to
+        `ViewHandler.ViewMapper`: one entry there (`MapAutomationIds`)
+        gives every control its id, by which a UI test finds it.
+      - The document is taller than the window, since it is in a scroll
+        viewer: 1294 px in a 640-px window. A click "on the element"
+        lands at its centre, below the window, on whatever lies there. A
+        test gives the document the keyboard with `windows: setFocus`
+        (WinCore) or with Tab (AT-SPI), and never clicks it.
+    - The Enter key on Linux. The GTK4 backend raises no `Completed` for
+      an entry: measured with GTK itself and no driver in the way (a probe
+      in the test's own process under the headless KWin) - the entry's own
+      `activate`, which a Return key in a GtkEntry emits, moved the search
+      nowhere. So Enter in the search box did nothing on Linux, from the
+      first version of the window on. Nothing could see it: the Pester UI
+      tests press Enter, then click Next and Previous, and assert only that
+      the count is unchanged, which is true whether Enter worked or did
+      nothing; the first test to ask the window which match it is on
+      (`HelpWindowHost.CurrentMatch`, the NUnit UI tests) failed on its
+      first run on Linux. Return is handled by the key controller of the
+      window now (`HelpWindowPlatform.HookEscape`, the one that handles
+      Escape): Next when the keyboard is in the search box, or in no
+      widget of the window. Measured on the way:
+      - The chain of the focus runs from the window DOWN and ends inside
+        the entry, which has a child of its own (`Entry > Text`): the
+        question is whether the entry is anywhere in the chain, not
+        whether it is the last link. (With the last link compared, the
+        fix did nothing.)
+      - The Linux driver maps the W3C keys itself: `'\uE007'` - Selenium's
+        `Keys.Enter`, and what the Pester client sends for ENTER - is the
+        keypad's Enter there (evdev 96), and `'\uE006'` is Return (28). A
+        key handler on Linux takes `KEY_KP_Enter` as well as `KEY_Return`
+        and `KEY_ISO_Enter`.
+      - Right after the window was shown in the headless KWin, no widget
+        has the keyboard (`HasFocus` false on the entry), though the
+        window is active: a Return that reaches no widget is Next too.
+      - `GTK_IM_MODULE=simple` changes nothing here (tried before the
+        cause was known).
+    - Names that cost a compile each: `CreateWindow` takes
+      `Microsoft.Maui.IActivationState` (the root namespace, not
+      `ApplicationModel`); MAUI 10 has no timer class, a timer is what
+      `Dispatcher.CreateTimer()` answers; the property is
+      `Entry.Placeholder`; a MAUI `Window` takes a `Page`, not a
+      `Content`.
+    - Building the Windows target on Linux needs
+      `<EnableWindowsTargeting>true</EnableWindowsTargeting>`
+      (NETSDK1100), and CI builds every csproj on every runner. No MAUI
+      workload is needed, with or without XAML - measured in WSL on SDK
+      10.0.116 with no workload installed: a XAML page with
+      `InitializeComponent()` compiles into this assembly as the project
+      stands, because the backends bring the XAML compiler's package along
+      (`Microsoft.Maui.Controls.Build.Tasks` carries `buildTransitive`
+      targets and the source generator; the assembly that comes out holds
+      `XamlFilePathAttribute` and the page as an embedded resource). What
+      needs the workload is `<UseMaui>true</UseMaui>`, which an app needs
+      and this library does not use: with it, `dotnet build` fails with
+      NETSDK1147 ("the following workloads must be installed"). (An
+      earlier note here said XAML belonged to the workloads; that was
+      assumed, not measured, and kept the page in C# until it was
+      measured.) The page is XAML since (`HelpWindowPage.xaml`, its
+      handlers in the code-behind, the custom document view declared in
+      the page too). Measured with the conversion: the XAML compiler
+      declares its part of a page `public`, so a page with XAML is a
+      public class (CS0262, "conflicting accessibility modifiers", with
+      an internal one); the handlers a page's XAML names may be private
+      methods; and nothing of the project file has to say the XAML is
+      there - the page compiles as any source (measured in WSL without
+      a workload, for the Linux target; the Windows target and macOS are
+      CI's to say).
+    - On the Windows target, WPF's own XAML compiler is in the build too
+      (`UseWPF` is on for the WPF backend), and it claims every `*.xaml`
+      of a project by default: it read the MAUI page as a WPF one (MC3074,
+      "The tag 'ContentPage' does not exist"). `EnableDefaultPageItems` is
+      false for that target: the page is MAUI's XAML, for MAUI's compiler,
+      on both targets.
+    - MAUI 10.0.41 depends on Microsoft.Extensions.Validation 10.0.0
+      (CVE-2026-136568): the project references the patched version
+      directly. MAUI 10 means .NET 10, the floor of the window on
+      PowerShell 7 (7.6); MAUI 11 would raise that floor to 7.7.
+  - A capture of the screen is not an instrument for a window: with the
+    display off, the client area of a WPF window comes out blank
+    (hardware-composed content stops updating while GDI-drawn title
+    bars go on), for `Get-Help`'s own window as for this one, and
+    `CopyFromScreen` shows it blank even with the display on. Take a
+    window's picture with `PrintWindow` and its flag 2, or let the
+    toolkit render its own tree (WPF `RenderTargetBitmap`; GTK
+    `WidgetPaintable` through the native's renderer), which needs no
+    display at all.
+  - CI runs Pester on PowerShell 7 only, so a line that only Windows
+    PowerShell 5.1 executes is never covered anywhere. Write such a
+    branch as a comment where it belongs (why nothing happens there),
+    not as an `else` that no runner executes.
+  - With `-ShowWindow` the lookup of the help session is the ordinary
+    one: a window is all that `-ShowWindow` answers, so that call cannot
+    say whether the session has the help at all (and for a name it does
+    not have, the caller's lookup has to run, or nothing would be
+    reported), and the help objects are what the window shows. Asked
+    from the session for a second time with `-ShowWindow` it would open a
+    SECOND window, in the culture of the caller.
 - XML command help of the culture folders (issue #55): `<culture>/<Module>-Help.xml`
   is built from the cmdlet pages of the online help by
   `tools/Build-BsnCommandHelp.ps1` (for `en-US` and `fa-IR`). It is a
@@ -688,6 +1247,57 @@ before:
   a file from the `AfterAll` (host output is swallowed at `None`), and
   read `FailedContainersCount` next to the counts of the tests whenever
   Pester is run by hand.
+- A Pester mock is a proxy with the parameters of the command it
+  replaces: where a native cmdlet lacks a parameter, a mock of it cannot
+  take that parameter either (measured: a mock of
+  `Microsoft.PowerShell.Core\Get-Help` refused `-ShowWindow` on Linux).
+  To intercept a module-qualified native command in a test, the test
+  file defines a function with the cmdlet's FULL name
+  (`function global:Microsoft.PowerShell.Core\Get-Help`): it shadows the
+  qualified call from inside a module, on both editions and on Linux; a
+  `Mock -ModuleName` of it takes the function's parameters; not mocked,
+  it forwards through the cmdlet's own CommandInfo
+  (`& (Get-Command Get-Help -CommandType Cmdlet) @params` - `Get-Module
+  Microsoft.PowerShell.Core` lists nothing). Defined in `BeforeAll`,
+  removed in `AfterAll` with `Remove-Item -Path 'function:<full name>'`.
+- `Assert-MockCalled` has no `-Because`; only `Should` has.
+- `Should -Throw -ExpectedMessage` matches a WILDCARD pattern: `[...]` in
+  the expected message is a character class there, and one that does not
+  close fails the assertion itself ("The specified wildcard character
+  pattern is not valid") rather than the test's subject. A message that
+  names a text in brackets (the wait of the UI tests says `does not hold
+  [text]`) is matched around them; and a backtick before `[` inside a
+  double-quoted string is eaten as a string escape, so it escapes
+  nothing for that match.
+- A test that gives the session another UI culture puts it back in
+  `AfterEach`: for a later test, `-UICulture` for that culture then
+  equals the culture of the session, and the lookup takes the path of the
+  session's own culture, silently.
+- A test that takes an environment variable away puts it back exactly:
+  absent where it was absent. `[Environment]::SetEnvironmentVariable(
+  $name, $null)` does not on PowerShell 7 - it leaves an empty value
+  (under "Get-BsnHelp -ShowWindow" above) - and the test process keeps
+  it: every child it starts inherits it. That is how the child of
+  "closes with the console that ends with it open" came back with exit
+  code 1 and not a word, after the test of the window without a
+  display: GTK had been left `GDK_BACKEND=""`. The window's Pester file
+  restores its three variables exactly, and its last test holds the
+  file to that (a failure in `AfterAll` only fails the container).
+- `@(...)` flattens an array by one level: `@([string[]]@('a','b'))` is
+  two strings, where one row is `, ([string[]]@('a','b'))`. And
+  `& $module { ... } $a, $b.c` passes ONE array, not two arguments: a
+  script block takes its arguments after `param()`.
+- An attribute may not stand between a function's comment and the
+  `function` keyword inside a block (a parse error, which fails the
+  container before any test runs). A suppression attribute goes right
+  after the brace, before `[CmdletBinding()]`, as `New-BsnHelpSession`
+  has it.
+- `Remove-Item -LiteralPath 'function:global:X'` is a silent no-op on
+  both editions (measured): `Remove-Item -Path 'function:X'` removes the
+  function.
+- The container of a file holds one error record that is `$null` even
+  when it passes (seen on untouched files too): read
+  `FailedContainersCount`, and Pester's own `Container failed: N` line.
 - `ConsoleKeyInfo` test data: the constructor takes three booleans (shift,
   alt, control), not a `ConsoleModifiers` value, and modifier flags must be
   resolved by name (`ConsoleModifiers` is Alt = 1, Shift = 2, Control = 4).
@@ -812,7 +1422,12 @@ before:
 
 - CI (`.github/workflows/CI.yml`) runs Analyze+Test on windows/ubuntu/macos
   for every push/PR. Never make tests that actually suspend/sleep a machine —
-  all suspend-path tests are mocked.
+  all suspend-path tests are mocked. On Linux the runners also get GTK 4
+  and Xvfb, and the test step runs under `xvfb-run -a pwsh -NoProfile
+  -Command "./build.ps1 ..."`: so the help window of Get-BsnHelp opens
+  for real there. Without a display GTK would end the process, and the
+  cmdlet refuses before that (which is tested with the display taken
+  away).
 - Docs (`.github/workflows/Docs.yml`): builds the online help site from
   `docs/` with DocFX and deploys it to GitHub Pages on pushes to main;
   PRs touching `docs/`, `docfx.json` or the workflow run the same build.
@@ -843,6 +1458,22 @@ before:
   CodeQL does not support PowerShell - the PSScriptAnalyzer gate in
   build.ps1 (Error+Warning severity, which includes the security rules)
   is the PowerShell-side static analysis.
+- Codecov's patch check (`codecov/patch`) counts every line of the diff
+  that no coverage report lists as production code that is not covered -
+  unless it knows the file for a test by its NAME: `*.Tests.ps1` and
+  `*Tests.cs` are left out (PRs #39, #58 and #59 read 100% with hundreds
+  of test lines added). A test file named without `.Tests` on purpose -
+  the UI tests of the help window - is counted, and made the patch of #61
+  read 54% where its code read 85%; `codecov.yml` names
+  `src/*/tests/ui/**` in `ignore` for that. The bot's comment on the PR
+  says how many lines are missing and names the first ten files; its API
+  answers scripts with 403. The figure is computed here from the reports
+  of a local run with coverage: `git diff -U0 origin/main...HEAD` (the
+  new side) against Pester's JaCoCo (a `sourcefile` is named by its path
+  INSIDE the module, `Private/X.ps1`, and the package says the folder)
+  and coverlet's Cobertura (which lists only the classes that were
+  loaded: the Linux-only files are in the Linux report alone), a line
+  hit when any report says so, as Codecov joins the runners.
 - SonarCloud (`.github/workflows/SonarCloud.yml`): the project runs on
   SonarCloud **Automatic Analysis** (org `bsvn`, key `BSVN_Lmt.Commons`)
   - it indexes PowerShell files (line counts) and fully analyzes the C#
@@ -851,7 +1482,14 @@ before:
   switched to CI-based analysis. First findings fixed: S2445 (lock on
   writable field -> readonly in CastWriter) and S7637 (pin third-party
   actions to full commit SHAs - codecov-action; Dependabot keeps SHA
-  pins updated).
+  pins updated). Later ones, on the help window of Get-BsnHelp: S6444 (a
+  Regex without a match timeout: every pattern of `HelpText` has one,
+  `HelpText.MatchTimeout`) and S5443 (`/tmp/.X11-unix`, a publicly
+  writable directory: the X server keeps its sockets there and nothing is
+  written - switched off for that one loop with
+  `#pragma warning disable S5443` and its reason, which keeps the analyzer
+  from raising the finding at all, where a `//NOSONAR` comment only tells
+  the scanner to look away).
 - SonarCloud Gate (`.github/workflows/SonarGate.yml`): on every PR to
   main, first waits for SonarCloud's own `SonarCloud Code Analysis` check
   run of the PR head commit (the workflow starts while Automatic Analysis
@@ -860,6 +1498,20 @@ before:
   returns OK (public SonarCloud read API, no SonarCloud token). Make it
   (plus the CI matrix and CodeQL checks) a required status check via
   branch protection to enforce it before merges.
+- A red SonarCloud gate says only "quality gate FAILED" in its log. The
+  cause is read from the public API, with no token:
+  `api/qualitygates/project_status?projectKey=BSVN_Lmt.Commons&pullRequest=<n>`
+  (one condition per metric: `metricKey` and `status`) and
+  `api/issues/search?componentKeys=BSVN_Lmt.Commons&pullRequest=<n>&resolved=false`
+  (every finding with its rule; the findings typed VULNERABILITY decide
+  the security rating, minor ones included). And the findings can be
+  answered before a push: SonarCloud's analyzer is the NuGet package
+  `SonarAnalyzer.CSharp`, and a lab project outside the repository that
+  compiles the files in question with the package and
+  `dotnet_diagnostic.<rule>.severity = warning` in an `.editorconfig`
+  gave the same findings, rule for rule and line for line (it also raises
+  what the package enables and the project's profile does not: S3267
+  came up in the lab and not in SonarCloud).
 - System tests (`src/Bsn.Host/tests/system/`): full end-to-end tests
   that exercise the real recording engines (no mocks). Windows uses a
   hidden-console runner process (CI has redirected stdio which breaks
@@ -879,8 +1531,9 @@ before:
   through both script(1) flavours with shell shims, so the BSD path runs
   on Linux CI and the util-linux path on macOS CI. See
   tests/system/README.md for the full architecture diagram.
-- C# unit tests (NUnit + coverlet) live in `src/Bsn.Host/tests/csharp`
-  and run inside the build's Test task (`dotnet test`, Cobertura
+- C# unit tests (NUnit + coverlet) live in `src/<Module>/tests/csharp`
+  (Bsn.Host, Bsn.Core) and run inside the build's Test task
+  (`dotnet test`, Cobertura
   coverage uploaded to Codecov under the `csharp` flag). The module
   csproj excludes `tests/**` from the shipped assembly. `codecov.yml`
   explicitly ignores the C# sources that cannot be unit tested
@@ -888,11 +1541,19 @@ before:
   `PowerProf.cs` Win32 interop) - do not replace those explicit
   per-file ignores with a blanket C# ignore, and keep new testable C#
   in its own covered file (e.g. `TerminalQueryFilter.cs`, `CastJson.cs`).
+  The same holds for PowerShell that runs where Pester's coverage cannot
+  observe it (another process, another runspace): its file is ignored by
+  name with the reason, and what CAN run in the tests stays in a measured
+  file. Bsn.Core needs no such ignore: its window is C#, opened for real
+  by its NUnit tests where the platform can show it.
 - Dependabot (`.github/dependabot.yml`): weekly github-actions updates
   grouped into a single PR (labels `dependencies`/`ci`, commit prefix
   `ci`); weekly nuget updates per interop project (live for Bsn.Host's
   System.Text.Json, dormant for Bsn.SystemManagement until it takes a
-  package). A major bump of System.Text.Json raises the PowerShell 7
+  package, live for Bsn.Core's MAUI and the preview backends of
+  dotnet/maui-labs: a newer backend may need another line of MAUI, and
+  MAUI 11 raises the floor of the help window to PowerShell 7.7). A major
+  bump of System.Text.Json raises the PowerShell 7
   floor of Bsn.Host (see the NuGet rules above) and fails the test that
   pins the major version: treat it as a compatibility decision, not a
   routine update.

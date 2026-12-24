@@ -73,6 +73,62 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   its own language only (the pages of `Bsn.Host` describe no parameters
   yet).
   [#55](https://github.com/BSVN/Lmt.Commons/issues/55)
+- **`Get-BsnHelp` has `-ShowWindow`; help that reads right to left gets a
+  window laid out line by line, and Linux gets a window at all.**
+  `Get-BsnHelp X -ShowWindow` was refused ("A parameter cannot be found
+  that matches parameter name 'ShowWindow'"): the switch was left out when
+  the wrapper was written, because it opens help outside the console. It
+  exists now, in a parameter set of its own, as in `Get-Help`. Which
+  window it opens depends on where it runs. On Windows, for help that
+  reads left to right, it is the window of `Get-Help`, with `-UICulture`
+  in the culture asked for on PowerShell 7 (Windows PowerShell 5.1 opens
+  that window from the ISE only, and has no window of `Bsn.Core`: there
+  `-ShowWindow` is `Get-Help`'s own, whatever the help reads like). On
+  Windows, for help that reads right to left, on PowerShell 7.6 and
+  later, it is a window of `Bsn.Core`: the window of `Get-Help` lays
+  everything out left to right (the engine puts the whole help into one
+  paragraph and sets no direction anywhere), so Persian help came out in
+  paragraphs that began at the left margin. The window of `Bsn.Core`
+  stays left to right; a line with Persian text starts at the right, and
+  section headers, the syntax, the examples and lines of English only
+  start at the left. The help decides, not the culture asked for: help
+  that fell back to English gets the window of `Get-Help`. On Linux,
+  where `Get-Help` has no `-ShowWindow`, the window of `Bsn.Core` shows
+  every help: it needs PowerShell 7.6 or later, GTK 4.12 or newer and a
+  display, and over SSH without one `Get-BsnHelp` says so instead of
+  failing, because GTK ends the whole process when it cannot open a
+  display. The same end comes of `GDK_BACKEND` set to an empty value,
+  which `[Environment]::SetEnvironmentVariable('GDK_BACKEND', $null)`
+  leaves behind on PowerShell 7 (it sets the variable to an empty
+  string instead of removing it): there, too, `Get-BsnHelp` says so. And
+  the console of a Linux session stays clean where no render device is at
+  hand (a virtual X server, VNC, xrdp, WSL): what Mesa says of that does
+  not reach it. On
+  macOS `Get-BsnHelp` opens no window, by choice. The window has a box
+  to search in that marks exactly its matches in the text and
+  moves from one to the next; its text can be selected and copied. It
+  closes with the Escape key and with the console
+  that opened it, and the command returns once it is up. On Windows it
+  opens centred on the screen, as the first window of this module did.
+  It is a .NET MAUI
+  window in C# (`src/Bsn.Core/Bsn.Core.csproj`, on the WPF and the GTK4
+  desktop backend of dotnet/maui-labs), on one thread of its own per
+  process. The window is loaded through Bsn.Common 0.1.2, the version
+  whose loader takes a path relative to the module root. Bsn.Core does
+  not require it in its manifest, as the other modules do: only the
+  window needs it, and a requirement there is a condition of importing at
+  all. The window looks for it when it is asked for - loaded, else next
+  to the module, else on the module path - and says so when the one at
+  hand is older or missing; `Get-BsnHelp` without the window needs none.
+  In a restricted
+  language mode `Get-BsnHelp` leaves the window
+  to `Get-Help` on Windows and refuses it on Linux. The request to lay
+  out the window of `Get-Help` right to left in the engine itself is
+  tracked in
+  [PowerShell/PowerShell#28682](https://github.com/PowerShell/PowerShell/issues/28682),
+  the request to give it a window on Linux and macOS in
+  [PowerShell/PowerShell#28683](https://github.com/PowerShell/PowerShell/issues/28683).
+  [#54](https://github.com/BSVN/Lmt.Commons/issues/54)
 
 ## [Bsn.Host 0.3.0] - 2026-12-19
 

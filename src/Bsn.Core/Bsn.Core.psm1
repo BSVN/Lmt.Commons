@@ -34,6 +34,17 @@ $script:HelpDiscoverableModulePath = @{}
 # forbids creating a generic list.
 $script:XmlCopies = @()
 
+# The help window of Get-BsnHelp -ShowWindow (issue #54) is a .NET MAUI
+# window in the assembly of this module (Bsn.Core.dll, which './build.ps1'
+# builds into lib/windows and lib/linux). Nothing of it is loaded here: the
+# window needs PowerShell 7.6, a system it is built for, and the full
+# language mode, while every other session imports this module for its help
+# alone. Get-BsnHelpWindowState looks at all of that, once, the first time
+# -ShowWindow is asked for:
+$script:HelpWindow = $null         # the System.Type of the host of the window, once loaded
+$script:HelpWindowState = $null    # what Get-BsnHelpWindowState found: Usable, Reason
+$script:HelpWindowFailure = $null  # why the last window could not be shown
+
 # The language mode of THIS module's session state, which decides what its
 # statements may do. A module an administrator trusts in a restricted
 # endpoint keeps FullLanguage while its callers do not; under a system-wide
@@ -54,13 +65,15 @@ foreach ($functionFile in $functionFiles) {
 
 # Every help session holds an open runspace of its own. Close them when
 # this module goes away: on Remove-Module, and on Import-Module -Force for
-# the previous instance. The help-only copies of modules are files and go
-# with them; the copies of a process that ends without removing the module
-# are removed by the next one that makes a copy (Remove-BsnHelpXmlCopy).
+# the previous instance; the help windows of this module close with it. The
+# help-only copies of modules are files and go with the sessions; the copies
+# of a process that ends without removing the module are removed by the
+# next one that makes a copy (Remove-BsnHelpXmlCopy).
 #
 # In a restricted language mode this assignment is not allowed, so it is
 # skipped. Nothing else in the loader needs it, and no help session can be
-# created in that mode anyway, so there is none left open to close.
+# created in that mode anyway, so there is none left open to close (nor a
+# window: the window needs that mode too).
 if ($script:LanguageMode -eq 'FullLanguage') {
-    $MyInvocation.MyCommand.ScriptBlock.Module.OnRemove = { Close-BsnHelpSession }
+    $MyInvocation.MyCommand.ScriptBlock.Module.OnRemove = { Close-BsnHelpSession; Close-BsnHelpWindows }
 }

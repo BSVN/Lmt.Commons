@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:help="clr-namespace:Bsn.Core.Interop.Help"
+             x:Class="Bsn.Core.Interop.Help.HelpWindowPage">
+    <!--
+        What the help window shows: a search bar, and the lines of the help
+        as a document. The window stays left to right; a line that holds a
+        word of a right-to-left script starts at the right and wraps at the
+        window's width, and every other line (a header in bold, a code line
+        in a monospace font, a line of text) starts at the left. The text
+        can be selected and copied.
+
+        Every control carries an AutomationId, by which a UI test finds it:
+        through UI Automation on Windows, through AT-SPI on Linux.
+
+        A search marks its matches in the document, and Next, Previous and
+        Enter bring one match after the other into view. The document is a
+        HelpDocumentView, a custom view: MAUI has no text that can be
+        selected, and the backends mark nothing inside a line.
+
+        This page compiles with the .NET SDK alone: the XAML compiler comes
+        with the packages the backends bring along (see Bsn.Core.csproj).
+    -->
+    <Grid RowDefinitions="Auto,*">
+        <!-- As the first window of this module had the bar: a box 240 wide,
+             and the count of the matches in grey, 12 to the right of it. -->
+        <HorizontalStackLayout Grid.Row="0" Spacing="8" Padding="10,8,10,6">
+            <Label Text="Find:" VerticalOptions="Center" AutomationId="HelpFindLabel" />
+            <Entry x:Name="SearchBox"
+                   Placeholder="Find"
+                   WidthRequest="240"
+                   AutomationId="HelpSearch"
+                   TextChanged="OnSearchChanged"
+                   Completed="OnSearchCompleted" />
+            <Button Text="Previous" AutomationId="HelpPrevious" Clicked="OnPrevious" />
+            <Button Text="Next" AutomationId="HelpNext" Clicked="OnNext" />
+            <Label x:Name="MatchCountLabel"
+                   VerticalOptions="Center"
+                   TextColor="#595959"
+                   Margin="12,0,0,0"
+                   AutomationId="HelpMatchCount" />
+        </HorizontalStackLayout>
+        <ScrollView Grid.Row="1">
+            <help:HelpDocumentView x:Name="Document"
+                                   HorizontalOptions="Fill"
+                                   AutomationId="HelpDocument" />
+        </ScrollView>
+    </Grid>
+</ContentPage>

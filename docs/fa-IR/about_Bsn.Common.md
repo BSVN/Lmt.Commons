@@ -17,9 +17,13 @@ _lang: fa-IR
   `BsnOperatingSystem` (یکی از `Windows`، `Linux`، `macOS` یا `Unknown`) را
   با API بومی دات‌نت برای تشخیص پلتفرم برمی‌گرداند.
 
-ماژول‌های مخزن [BSVN/Lmt.Commons](https://github.com/BSVN/Lmt.Commons)،
-`Bsn.Common` را در `RequiredModules` اعلام می‌کنند و هنگام بارگذاری ماژول
-خود، آن را وارد می‌کنند. این ماژول در PowerShell Gallery منتشر می‌شود تا
+ماژول‌هایی از مخزن [BSVN/Lmt.Commons](https://github.com/BSVN/Lmt.Commons)
+که به `Bsn.Common` نیاز دارند، آن را در `RequiredModules` اعلام می‌کنند و
+هنگام بارگذاری ماژول خود، آن را وارد می‌کنند. `Bsn.Core` استثناست: تنها
+پنجره‌ی راهنمای آن (`Get-BsnHelp -ShowWindow`) به آن نیاز دارد؛ به همین
+دلیل آن را الزامی نمی‌کند و بدون آن بارگذاری می‌شود. پنجره، وقتی خواسته
+شود، به دنبال `Bsn.Common` نسخه‌ی 0.1.2 یا جدیدتر می‌گردد و اگر پیدا نشود،
+دلیلش را می‌گوید. این ماژول در PowerShell Gallery منتشر می‌شود تا
 وابستگی برای کاربران نهایی حل شود:
 
 ```powershell
