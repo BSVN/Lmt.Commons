@@ -29,6 +29,15 @@ updates:
       prefix: 'build'
 
   - package-ecosystem: nuget
+    directory: /src/Bsn.Core
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    commit-message:
+      prefix: 'build'
+
+  - package-ecosystem: nuget
     directory: /src/Bsn.SystemManagement
     schedule:
       interval: weekly

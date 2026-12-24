@@ -65,8 +65,10 @@ LONG DESCRIPTION
     reads right to left, Persian for example, Get-BsnHelp opens a window
     of its own, where a line with Persian text starts at the right and
     the headers and the English lines at the left. The window closes with
-    the console. On Linux and macOS Get-Help has no -ShowWindow, and
-    Get-BsnHelp refuses it there.
+    the Escape key and with the console. On Linux Get-Help has no
+    -ShowWindow, and the window of Bsn.Core shows every help there (it
+    needs GTK 4 and a display); on macOS Get-BsnHelp opens no window.
+    On Windows PowerShell 5.1 -ShowWindow is Get-Help's own.
 
     How it works:
 

@@ -46,6 +46,7 @@ jobs:
         run: |
           dotnet build src/Bsn.Host/Bsn.Host.csproj --configuration Release
           dotnet build src/Bsn.SystemManagement/Bsn.SystemManagement.csproj --configuration Release
+          dotnet build src/Bsn.Core/Bsn.Core.csproj --configuration Release
 
       - name: End SonarCloud analysis
         if: env.SONAR_TOKEN != ''

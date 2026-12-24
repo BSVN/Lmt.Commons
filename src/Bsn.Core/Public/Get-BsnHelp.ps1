@@ -70,26 +70,30 @@
 
     -ShowWindow is the parameter of Get-Help it is named after (issue
     #54): the help in a window of its own, to read and to search in, and
-    with -UICulture the help of that culture. For help that reads left
-    to right the window is the one Get-Help opens. That window lays
-    everything out left to right, though, whatever language the help is
-    in; so for help that reads right to left, Persian for example,
+    with -UICulture the help of that culture. On Windows, for help that
+    reads left to right, the window is the one Get-Help opens. That window
+    lays everything out left to right, though, whatever language the help
+    is in; so for help that reads right to left, Persian for example,
     Get-BsnHelp opens a window of its own: the window stays as it is, a
     line with Persian text starts at the right, and a section header,
     the syntax and a line of English only start at the left. The help
     decides, not the culture asked for: help that fell back to English
-    gets the window of Get-Help.
+    gets the window of Get-Help. Where Get-Help has no -ShowWindow at all
+    (Linux), the window of this module shows every help, by the same
+    rule.
 
 .PARAMETER ShowWindow
     Shows the help in a window of its own, to read and to search in:
     the -ShowWindow parameter of Get-Help, in a parameter set of its own
     there as well, so -Full, -Detailed, -Examples, -Parameter and
-    -Online cannot be combined with it. For help that reads right to
-    left the window is one of this module, laid out line by line, on
-    PowerShell 7 and on Windows PowerShell 5.1 (see the description). For
-    other help it is the window of Get-Help, which Windows PowerShell 5.1
-    opens from the ISE only. On Linux and macOS Get-Help has no
-    -ShowWindow, and Get-BsnHelp refuses it.
+    -Online cannot be combined with it. Which window it is: on Windows,
+    for help that reads right to left, one of this module, laid out line
+    by line (see the description), on PowerShell 7.6 and later; for other
+    help the window of Get-Help, which Windows PowerShell 5.1 opens from
+    the ISE only. On Linux the window of this module shows every help: it
+    needs PowerShell 7.6 or later, GTK 4.12 or newer, and a display. On
+    macOS, and in a session that has none of that, Get-BsnHelp refuses it
+    and says why.
 
 .PARAMETER Name
     The name of the command or help topic to show. Without it, Get-BsnHelp
@@ -203,8 +207,9 @@
 
     The Persian about topic in a help window: every line with Persian
     text starts at the right, the headers and the English lines at the
-    left, the window itself as it is. On Windows, on PowerShell 7 and on
-    Windows PowerShell 5.1.
+    left, the window itself as it is. On Windows and on Linux, on
+    PowerShell 7.6 and later. On Windows PowerShell 5.1 it is the window
+    of Get-Help, which that edition opens from the ISE only.
 
 .NOTES
     -Online is not forwarded: it opens the help on the web, outside the
@@ -214,9 +219,10 @@
     system-wide script policy can impose) PowerShell does not let a module
     create the help session. Get-BsnHelp then works like Get-Help without
     -UICulture, and -UICulture for another culture reports that it cannot
-    switch. The window of this module needs a runspace too, so there
-    -ShowWindow always leaves the window to Get-Help, which lays
-    everything out left to right.
+    switch. The window of this module cannot be loaded in that mode either,
+    so there -ShowWindow is Get-Help's own on Windows, which lays
+    everything out left to right, and is refused on Linux, where Get-Help
+    has none.
 
     $PSDefaultParameterValues entries written for Get-Help do not apply to
     Get-BsnHelp. Keys for Get-BsnHelp do, which is one way to set a
@@ -228,7 +234,9 @@
     in https://github.com/PowerShell/PowerShell/issues/28384. The request
     to lay out the window of Get-Help right to left for such help, in the
     engine itself, is tracked in
-    https://github.com/PowerShell/PowerShell/issues/28682.
+    https://github.com/PowerShell/PowerShell/issues/28682, and the request
+    to give Get-Help a window on Linux and macOS in
+    https://github.com/PowerShell/PowerShell/issues/28683.
 
 .LINK
     https://bsvn.github.io/Lmt.Commons/en-US/Get-BsnHelp.html
@@ -361,29 +369,47 @@ function Get-BsnHelp {
             )
         }
 
-        # -ShowWindow exists on Windows only (see begin). Said here,
-        # before anything is looked up. Cmdlets only: this part has to
-        # work in a restricted language mode as well.
+        # -ShowWindow is Get-Help's on Windows only: the engine compiles it
+        # out everywhere else (measured on Linux: "A parameter cannot be
+        # found that matches parameter name 'ShowWindow'"; the request to
+        # give it to the other platforms is PowerShell/PowerShell#28683).
+        # Where Get-Help has none, the window of this module shows the help
+        # instead, and this says here, before anything is looked up, when
+        # this session cannot.
         $showWindow = $PSBoundParameters.Keys -contains 'ShowWindow'
-        if ($showWindow -and -not $nativeHasShowWindow) {
+
+        # What this session can show (Get-BsnHelpWindowState, asked once):
+        # the window of this module, a .NET MAUI window in Bsn.Core.dll, for
+        # PowerShell 7.6 and later on Windows and Linux. Its failures are
+        # reported once per call (Show-BsnHelpWindow keeps them here).
+        $script:HelpWindowFailure = $null
+        $ownWindow = if ($showWindow) { Get-BsnHelpWindowState } else { $null }
+
+        if ($showWindow -and -not $nativeHasShowWindow -and -not $ownWindow.Usable) {
             Write-Error -Message (
-                'Get-BsnHelp cannot show help in a window on this platform: Get-Help has no -ShowWindow here. It exists on Windows only, where PowerShell 7 opens the window and Windows PowerShell 5.1 leaves it to the ISE. Without -ShowWindow, the help is shown in the console.'
+                'Get-BsnHelp cannot show help in a window in this session: {0} Get-Help has no -ShowWindow here to fall back on. Without -ShowWindow, the help is shown in the console.' -f $ownWindow.Reason
             ) -ErrorId 'BsnHelpShowWindowNotAvailable' -Category 'NotImplemented' -TargetObject 'ShowWindow' -ErrorAction 'Stop'
         }
 
-        # Help that reads right to left gets a window of this module's own
-        # (Show-BsnHelpWindow): the window of Get-Help lays everything out
-        # left to right, all of it in one paragraph. That window needs a
-        # runspace and WPF, so it is FullLanguage only. The culture decides
-        # whether to look at all: the help of a culture that does not
-        # write right to left is not looked at, and Get-Help is not made
-        # slower there. A right-to-left culture is looked at, because its
-        # help may have fallen back to English, which keeps the window
-        # of Get-Help.
-        $mayOpenOwnWindow = $false
-        if ($showWindow -and $script:LanguageMode -eq 'FullLanguage') {
+        # Which window -ShowWindow opens:
+        #  - where Get-Help has no -ShowWindow, that of this module, for
+        #    every help: there is nothing else (Linux);
+        #  - where Get-Help has it, that of this module only for help that
+        #    reads right to left, and Get-Help's own for every other help:
+        #    Get-Help lays everything out left to right, in one paragraph.
+        # Windows PowerShell 5.1 has no window of this module, so there
+        # -ShowWindow is Get-Help's own, always.
+        #
+        # The culture decides whether the text is looked at at all: the
+        # help of a culture that does not write right to left is not looked
+        # at, and Get-Help is not made slower there. A right-to-left
+        # culture is looked at, because its help may have fallen back to
+        # English, which keeps the window of Get-Help.
+        $ownForEveryHelp = $showWindow -and -not $nativeHasShowWindow -and $ownWindow.Usable
+        $useOwnWindow = $ownForEveryHelp
+        if ($showWindow -and $nativeHasShowWindow -and $ownWindow.Usable) {
             $windowCulture = if ($PSBoundParameters.Keys -contains 'UICulture') { $UICulture } else { [System.Threading.Thread]::CurrentThread.CurrentUICulture }
-            $mayOpenOwnWindow = $windowCulture.TextInfo.IsRightToLeft
+            $useOwnWindow = $windowCulture.TextInfo.IsRightToLeft
         }
 
         # The window of Get-Help itself, asked for from the help session,
@@ -393,7 +419,7 @@ function Get-BsnHelp {
         # NullReferenceException), and its console host opens none
         # natively either. There -ShowWindow is exactly Get-Help's own,
         # for help that does not read right to left.
-        $showWindowInSession = $showWindow -and $PSVersionTable.PSEdition -eq 'Core'
+        $showWindowInSession = $showWindow -and $nativeHasShowWindow -and $PSVersionTable.PSEdition -eq 'Core'
 
         # A culture other than the one this session already uses needs a
         # help session of its own. (The -eq operator rather than
@@ -441,8 +467,8 @@ function Get-BsnHelp {
                 # are what a window of this module shows.
                 $lookupRequest = $request.Clone()
                 $lookupRequest.Remove('ShowWindow')
-                if ($mayOpenOwnWindow) {
-                    # The complete help, for the lines of that window.
+                if ($useOwnWindow) {
+                    # The complete help, for the text of that window.
                     $lookupRequest['Full'] = $true
                 }
                 $helpObjects = @(Invoke-BsnHelpLookup -Cmdlet $PSCmdlet -UICulture $UICulture -Arguments $lookupRequest -PreferXmlHelp)
@@ -456,16 +482,15 @@ function Get-BsnHelp {
                             $helpObject
                         }
                     }
-                    elseif ($mayOpenOwnWindow -and (Test-BsnHelpTextRightToLeft -Text (Get-BsnHelpProseText -HelpObject $helpObjects[0]))) {
-                        Write-Verbose -Message ("Showing the help of '{0}' in a window, in UI culture '{1}': it reads right to left." -f $Name, $UICulture.Name)
-                        $found = Show-BsnHelpWindow -Line @(Get-BsnHelpWindowLine -HelpObject $helpObjects) -Title ('{0} Help' -f $Name)
+                    elseif ($useOwnWindow -and ($ownForEveryHelp -or (Test-BsnHelpTextRightToLeft -Text (Get-BsnHelpProseText -HelpObject $helpObjects[0])))) {
+                        Write-Verbose -Message ("Showing the help of '{0}' in the window of this module, in UI culture '{1}'." -f $Name, $UICulture.Name)
+                        $found = Show-BsnHelpWindow -Text ($helpObjects | Out-String -Width 1000) -Title ('{0} Help' -f $Name)
                         if (-not $found) {
-                            # The window of this module could not be opened. The
-                            # help is still to be shown in the culture asked
-                            # for: where the session can open the window of
-                            # Get-Help, it does (laid out as that window lays
-                            # out everything); elsewhere Get-Help's own lookup
-                            # below is all there is.
+                            # The window of this module could not be shown. The
+                            # help is still to be shown in a window where
+                            # Get-Help has one, laid out as that window lays
+                            # out everything. Where it has none, the error is
+                            # written below, once, for this name.
                             $ownWindowFailed = $true
                             if ($showWindowInSession) {
                                 Write-Verbose -Message ("Showing the help of '{0}' in the window of Get-Help instead, in UI culture '{1}'." -f $Name, $UICulture.Name)
@@ -491,16 +516,32 @@ function Get-BsnHelp {
             }
 
             if (-not $found) {
-                if ($mayOpenOwnWindow -and -not $ownWindowFailed) {
+                if ($useOwnWindow -and -not $ownWindowFailed) {
                     # The help the window is about to show: looked up
                     # quietly first, since a window is all that -ShowWindow
                     # answers. Whatever there is to report about a name,
                     # the lookup below reports it, once.
                     $windowHelp = @(Microsoft.PowerShell.Core\Get-Help -Name $Name -Full -ErrorAction 'SilentlyContinue')
-                    if ($windowHelp.Count -gt 0 -and (Test-BsnHelpTextRightToLeft -Text (Get-BsnHelpProseText -HelpObject $windowHelp[0]))) {
-                        Write-Verbose -Message ("Showing the help of '{0}' in a window: it reads right to left." -f $Name)
-                        $found = Show-BsnHelpWindow -Line @(Get-BsnHelpWindowLine -HelpObject $windowHelp) -Title ('{0} Help' -f $Name)
+                    if ($windowHelp.Count -gt 0 -and ($ownForEveryHelp -or (Test-BsnHelpTextRightToLeft -Text (Get-BsnHelpProseText -HelpObject $windowHelp[0])))) {
+                        Write-Verbose -Message ("Showing the help of '{0}' in the window of this module." -f $Name)
+                        $found = Show-BsnHelpWindow -Text ($windowHelp | Out-String -Width 1000) -Title ('{0} Help' -f $Name)
                     }
+                }
+
+                if (-not $found -and -not $nativeHasShowWindow) {
+                    if ($null -ne $script:HelpWindowFailure) {
+                        # The one window this help could have had did not
+                        # open: said here, instead of a native lookup that
+                        # could only fail on the parameter it has not.
+                        Write-Error -Message (
+                            "Get-BsnHelp could not show the help of '{0}' in a window: {1}" -f $Name, $script:HelpWindowFailure
+                        ) -ErrorId 'BsnHelpShowWindowFailed' -Category 'OperationStopped' -TargetObject $Name -ErrorAction 'Stop'
+                    }
+
+                    # No help was found to put in a window (a name that does
+                    # not exist): Get-Help says so itself, asked as it can be
+                    # here, without the parameter it has not.
+                    $request.Remove('ShowWindow')
                 }
 
                 if (-not $found) {

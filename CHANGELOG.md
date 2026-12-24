@@ -73,32 +73,43 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   its own language only (the pages of `Bsn.Host` describe no parameters
   yet).
   [#55](https://github.com/BSVN/Lmt.Commons/issues/55)
-- **`Get-BsnHelp` has `-ShowWindow`, and help that reads right to left
-  gets a window laid out line by line.** `Get-BsnHelp X -ShowWindow` was
-  refused ("A parameter cannot be found that matches parameter name
-  'ShowWindow'"): the switch was left out when the wrapper was written,
-  because it opens help outside the console. It is forwarded now, as the
-  `-ShowWindow` of `Get-Help`, in a parameter set of its own. Without
-  `-UICulture` the window is the one `Get-Help` opens; with `-UICulture`
-  it shows the help of that culture, on PowerShell 7 (Windows PowerShell
-  5.1 opens no window from a console host, and none from the help
-  session). That window lays everything out left to right, though: the
-  engine puts the whole help into one paragraph and sets no direction
-  anywhere, so Persian help came out in paragraphs that began at the
-  left margin. For help that reads right to left, Persian for example,
-  `Get-BsnHelp` opens a window of its own instead: the window stays left
-  to right, a line with Persian text starts at the right, and section
-  headers, the syntax, the examples and lines of English only start at
-  the left. The help decides, not the culture asked for: help that fell
-  back to English gets the window of `Get-Help`. The window has a box to
-  search in that marks its matches, and it closes with the console that
-  opened it. It runs on a thread and a runspace of its own, so the
-  command returns once the window is up, on PowerShell 7 as on Windows
-  PowerShell 5.1. Where `Get-Help` has no `-ShowWindow` (Linux, macOS)
-  `Get-BsnHelp` refuses it with a message, and in a restricted language
-  mode it leaves the window to `Get-Help`. The request to lay out the
-  window of `Get-Help` this way in the engine itself is tracked in
-  [PowerShell/PowerShell#28682](https://github.com/PowerShell/PowerShell/issues/28682).
+- **`Get-BsnHelp` has `-ShowWindow`; help that reads right to left gets a
+  window laid out line by line, and Linux gets a window at all.**
+  `Get-BsnHelp X -ShowWindow` was refused ("A parameter cannot be found
+  that matches parameter name 'ShowWindow'"): the switch was left out when
+  the wrapper was written, because it opens help outside the console. It
+  exists now, in a parameter set of its own, as in `Get-Help`. Which
+  window it opens depends on where it runs. On Windows, for help that
+  reads left to right, it is the window of `Get-Help`, with `-UICulture`
+  in the culture asked for on PowerShell 7 (Windows PowerShell 5.1 opens
+  that window from the ISE only, and has no window of `Bsn.Core`: there
+  `-ShowWindow` is `Get-Help`'s own, whatever the help reads like). On
+  Windows, for help that reads right to left, on PowerShell 7.6 and
+  later, it is a window of `Bsn.Core`: the window of `Get-Help` lays
+  everything out left to right (the engine puts the whole help into one
+  paragraph and sets no direction anywhere), so Persian help came out in
+  paragraphs that began at the left margin. The window of `Bsn.Core`
+  stays left to right; a line with Persian text starts at the right, and
+  section headers, the syntax, the examples and lines of English only
+  start at the left. The help decides, not the culture asked for: help
+  that fell back to English gets the window of `Get-Help`. On Linux,
+  where `Get-Help` has no `-ShowWindow`, the window of `Bsn.Core` shows
+  every help: it needs PowerShell 7.6 or later, GTK 4.12 or newer and a
+  display, and over SSH without one `Get-BsnHelp` says so instead of
+  failing, because GTK ends the whole process when it cannot open a
+  display. On macOS `Get-BsnHelp` opens no window, by choice. The window
+  has a box to search in that tints the lines with its matches and moves
+  from one to the next; it closes with the Escape key and with the console
+  that opened it, and the command returns once it is up. It is a .NET MAUI
+  window in C# (`src/Bsn.Core/Bsn.Core.csproj`, on the WPF and the GTK4
+  desktop backend of dotnet/maui-labs), on one thread of its own per
+  process. In a restricted language mode `Get-BsnHelp` leaves the window
+  to `Get-Help` on Windows and refuses it on Linux. The request to lay
+  out the window of `Get-Help` right to left in the engine itself is
+  tracked in
+  [PowerShell/PowerShell#28682](https://github.com/PowerShell/PowerShell/issues/28682),
+  the request to give it a window on Linux and macOS in
+  [PowerShell/PowerShell#28683](https://github.com/PowerShell/PowerShell/issues/28683).
   [#54](https://github.com/BSVN/Lmt.Commons/issues/54)
 
 ## [Bsn.Host 0.3.0] - 2026-12-19

@@ -1,0 +1,190 @@
+Third-party notices for the Bsn.Core module
+============================================
+
+Bsn.Core is licensed under the GNU General Public License, version 3 (see
+LICENSE in the source repository, https://github.com/BSVN/Lmt.Commons).
+
+Besides the module's own code, the lib/ folder of this module contains the
+help window of Get-BsnHelp (Bsn.Core.dll, built from Bsn.Core.csproj) and the
+assemblies it needs. They are redistributed here unmodified, from the NuGet
+packages that Bsn.Core.csproj names; lib/windows/Bsn.Core.deps.json and
+lib/linux/Bsn.Core.deps.json list the exact package versions.
+
+lib/windows - the WPF backend
+    Microsoft.Maui.dll
+    Microsoft.Maui.Controls.dll
+    Microsoft.Maui.Controls.Xaml.dll
+    Microsoft.Maui.Essentials.dll
+    Microsoft.Maui.Graphics.dll
+    Microsoft.Maui.Platforms.Windows.WPF.dll
+    Microsoft.AspNetCore.Authorization.dll
+    Microsoft.AspNetCore.Components.dll
+    Microsoft.AspNetCore.Components.Forms.dll
+    Microsoft.AspNetCore.Components.Web.dll
+    Microsoft.AspNetCore.Components.WebView.dll
+    Microsoft.AspNetCore.Components.WebView.Maui.dll
+    Microsoft.AspNetCore.Components.WebView.Wpf.dll
+    Microsoft.AspNetCore.Metadata.dll
+    Microsoft.Extensions.Configuration.dll
+    Microsoft.Extensions.Configuration.Abstractions.dll
+    Microsoft.Extensions.Configuration.Binder.dll
+    Microsoft.Extensions.Configuration.FileExtensions.dll
+    Microsoft.Extensions.Configuration.Json.dll
+    Microsoft.Extensions.DependencyInjection.dll
+    Microsoft.Extensions.DependencyInjection.Abstractions.dll
+    Microsoft.Extensions.Diagnostics.dll
+    Microsoft.Extensions.Diagnostics.Abstractions.dll
+    Microsoft.Extensions.FileProviders.Abstractions.dll
+    Microsoft.Extensions.FileProviders.Composite.dll
+    Microsoft.Extensions.FileProviders.Embedded.dll
+    Microsoft.Extensions.FileProviders.Physical.dll
+    Microsoft.Extensions.FileSystemGlobbing.dll
+    Microsoft.Extensions.Hosting.Abstractions.dll
+    Microsoft.Extensions.Logging.dll
+    Microsoft.Extensions.Logging.Abstractions.dll
+    Microsoft.Extensions.Options.dll
+    Microsoft.Extensions.Options.ConfigurationExtensions.dll
+    Microsoft.Extensions.Primitives.dll
+    Microsoft.Extensions.Validation.dll
+    Microsoft.JSInterop.dll
+    Microsoft.Web.WebView2.Core.dll
+    Microsoft.Web.WebView2.WinForms.dll
+    Microsoft.Web.WebView2.Wpf.dll
+    runtimes/win-arm64/native/WebView2Loader.dll
+    runtimes/win-x64/native/WebView2Loader.dll
+    runtimes/win-x86/native/WebView2Loader.dll
+
+lib/linux - the GTK4 backend
+    Microsoft.Maui.dll
+    Microsoft.Maui.Controls.dll
+    Microsoft.Maui.Controls.Xaml.dll
+    Microsoft.Maui.Essentials.dll
+    Microsoft.Maui.Graphics.dll
+    Microsoft.Maui.Platforms.Linux.Gtk4.dll
+    Microsoft.Extensions.Configuration.dll
+    Microsoft.Extensions.Configuration.Abstractions.dll
+    Microsoft.Extensions.DependencyInjection.dll
+    Microsoft.Extensions.DependencyInjection.Abstractions.dll
+    Microsoft.Extensions.Diagnostics.Abstractions.dll
+    Microsoft.Extensions.FileProviders.Abstractions.dll
+    Microsoft.Extensions.Hosting.Abstractions.dll
+    Microsoft.Extensions.Logging.dll
+    Microsoft.Extensions.Logging.Abstractions.dll
+    Microsoft.Extensions.Options.dll
+    Microsoft.Extensions.Primitives.dll
+    Microsoft.Extensions.Validation.dll
+    GLib-2.0.dll
+    GObject-2.0.dll
+    Gio-2.0.dll
+    Gtk-4.0.dll
+    Gdk-4.0.dll
+    Gsk-4.0.dll
+    GdkPixbuf-2.0.dll
+    Graphene-1.0.dll
+    Pango-1.0.dll
+    PangoCairo-1.0.dll
+    HarfBuzz-0.0.dll
+    cairo-1.0.dll
+    freetype2-2.0.dll
+    WebKit-6.0.dll
+    Soup-3.0.dll
+    JavaScriptCore-6.0.dll
+
+The MIT license
+---------------
+
+The assemblies named above are published under the MIT license declared
+below, except the WebView2 SDK (Microsoft.Web.WebView2.*.dll and
+WebView2Loader.dll), whose license follows this one.
+
+    The .NET MAUI packages, the two desktop backends of MAUI (which are
+    experimental previews of dotnet/maui-labs), the Microsoft.Extensions.*
+    and Microsoft.AspNetCore.* libraries and Microsoft.JSInterop:
+        https://github.com/dotnet/maui
+        https://github.com/dotnet/maui-labs
+        https://github.com/dotnet/aspnetcore
+        https://github.com/dotnet/runtime
+        Copyright (c) .NET Foundation and Contributors
+
+    The bindings for GTK 4 and the libraries it builds on (the assemblies
+    with the names of the libraries, like Gtk-4.0.dll), by GirCore:
+        https://github.com/gircore/gir.core
+
+The dependencies are declared in
+https://github.com/BSVN/Lmt.Commons/blob/main/src/Bsn.Core/Bsn.Core.csproj.
+
+The license below applies to the files listed above only. It does not
+change the license of the module's own code.
+
+------------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+------------------------------------------------------------------------
+
+The license of the WebView2 SDK
+--------------------------------
+
+The license file of the Microsoft.Web.WebView2 NuGet package, as it ships
+with it:
+
+------------------------------------------------------------------------
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+------------------------------------------------------------------------
+
+What this module does not ship
+------------------------------
+
+GTK 4 itself is not part of the module: on Linux the window uses the GTK 4
+of the system (the package libgtk-4-1 on Debian and Ubuntu), under that
+system's license (GTK is LGPL). The module ships only the managed bindings
+listed above. WPF is not part of the module either: on Windows the window
+uses the WPF that PowerShell itself ships.
+
+The .NET class libraries' own third-party notices are published by the
+.NET project at
+https://github.com/dotnet/runtime/blob/main/ThirdPartyNotices.txt

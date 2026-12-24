@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The help window of Get-BsnHelp -ShowWindow (issue #54), on .NET MAUI.
+       PowerShell 7.6 and later can load it; Windows PowerShell 5.1 runs on
+       .NET Framework, where none of this exists, and leaves -ShowWindow to
+       Get-Help.
+
+       Two targets, one source, built on every OS (CI builds them on
+       Linux and macOS too):
+         net10.0-windows  the WPF backend of dotnet/maui-labs, into lib/windows
+         net10.0          the GTK4 backend of dotnet/maui-labs, into lib/linux
+       The module loader picks the folder of the running OS.
+
+       The backends are experimental previews (0.1.0-preview.*): no stable
+       version of them exists. Each one depends on one line of MAUI (10.0),
+       which is the floor of the PowerShell 7 releases this window runs on
+       (7.6 = .NET 10). Moving to MAUI 11 (and the net11.0 assets of the
+       backends) would raise that floor to 7.7: a compatibility decision,
+       not a routine update. Dependabot opens the updates; see AGENTS.md.
+
+       MAUI's own packages hold the desktop UI framework; pwsh ships WPF on
+       Windows and nothing of MAUI anywhere, so everything else ships next
+       to the DLL (CopyLocalLockFileAssemblies). On Linux, GTK 4 itself is
+       part of the system (libgtk-4), not of the module. -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+    <AssemblyName>Bsn.Core</AssemblyName>
+    <RootNamespace>Bsn.Core.Interop</RootNamespace>
+    <Description>The help window of the Bsn.Core PowerShell module, on .NET MAUI.</Description>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The net10.0-windows target is also built on Linux and macOS (CI builds
+         every csproj on every runner); the SDK builds a Windows target on
+         another system only when told to (NETSDK1100). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- The UI is built in C#, not in XAML: the XAML compilers of MAUI
+         belong to its workloads, which a library that is compiled by
+         './build.ps1' on a help-site runner must not need. -->
+    <GenerateLibraryLayout>false</GenerateLibraryLayout>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <OutputPath>lib\linux\</OutputPath>
+    <!-- AppendTargetFrameworkToOutputPath above takes the framework out of
+         the INTERMEDIATE folder as well: without this, both targets compile
+         into obj\Release\ and overwrite each other's files (measured: CS2012
+         on obj\Release\Bsn.Core.dll when two builds overlapped). -->
+    <IntermediateOutputPath>obj\$(Configuration)\$(TargetFramework)\</IntermediateOutputPath>
+    <DefineConstants>$(DefineConstants);BSN_HELP_WINDOW_GTK</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <OutputPath>lib\windows\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\$(TargetFramework)\</IntermediateOutputPath>
+    <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);BSN_HELP_WINDOW_WPF</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.18.26618.3" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <PackageReference Include="Microsoft.Maui.Platforms.Windows.WPF" Version="0.1.0-preview.18.26618.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MAUI 10.0.41 depends on Microsoft.Extensions.Validation 10.0.0, which
+         carries CVE-2026-136568 (NU1903); the direct reference lifts it to the
+         version that closed it, the servicing version Bsn.Host pins for
+         System.Text.Json as well. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Test sources under tests/ (Pester .ps1 and the NUnit C# project) must
+         not be compiled into the shipped assembly. -->
+    <Compile Remove="tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

@@ -33,6 +33,16 @@ jobs:
         # workflow file (runs then fail in 0s with no jobs - see PR history).
         run: pip install --only-binary ':all:' asciinema==2.4.0
 
+      # The help window of Get-BsnHelp (issue #54) is a .NET MAUI window: on
+      # Linux it needs the GTK 4 of the system, and a display to open a
+      # window on. A runner has no display, so the tests get a virtual one
+      # (Xvfb) below. Without a display GTK ends the whole process, and the
+      # cmdlet refuses before anything of GTK starts; that refusal is
+      # tested too, with the display taken away from the test.
+      - name: Install GTK 4 and a virtual display (Linux help window)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libgtk-4-1 gir1.2-gtk-4.0 xvfb
+
       # The Unix system tests run the real script(1) engine under CI's
       # redirected stdio on every Unix runner, and cross-check its recordings
       # against asciinema (the reference implementation) and tmux pipe-pane
@@ -125,7 +135,18 @@ jobs:
 
       - name: Analyze and test every module
         shell: pwsh
-        run: ./build.ps1 -Task Analyze, Test -CodeCoverage
+        # On Linux under a virtual display, where the help window of
+        # Get-BsnHelp opens for real (see the step that installs GTK 4).
+        # -Command rather than -File: with -File, "Analyze, Test" splits
+        # into two tokens and mis-binds (see AGENTS.md).
+        run: |
+          if ($IsLinux) {
+            xvfb-run -a pwsh -NoProfile -Command "./build.ps1 -Task Analyze, Test -CodeCoverage"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          else {
+            ./build.ps1 -Task Analyze, Test -CodeCoverage
+          }
 
       - name: Upload test results
         uses: actions/upload-artifact@v7

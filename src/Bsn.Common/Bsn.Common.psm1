@@ -82,7 +82,9 @@ function Get-BsnOperatingSystem {
 
     The Bsn.* modules load their interop assemblies through this helper
     instead of RequiredAssemblies. The DLL is resolved from the calling
-    module's own lib directory ('<ModuleRoot>/lib/<AssemblyName>.dll'):
+    module's own directory: '<ModuleRoot>/lib/<AssemblyName>.dll', or the
+    path given with -RelativePath (a project with one target per platform
+    keeps a folder per target: Bsn.Core has lib/windows and lib/linux):
     - when an assembly with the same name AND version is already loaded
       (Import-Module -Force of the same version), it is reused silently;
     - when a DIFFERENT version is already loaded (Import-Module after
@@ -97,6 +99,17 @@ function Get-BsnOperatingSystem {
 
     Kept private (consumer module loaders invoke it through this module's
     scope) so it does not extend Bsn.Common's public command surface.
+
+.PARAMETER ModuleRoot
+    The root folder of the module that owns the assembly.
+
+.PARAMETER AssemblyName
+    The simple name of the assembly (the file name without '.dll').
+
+.PARAMETER RelativePath
+    Where the assembly is, relative to the module root. Without it the
+    assembly is at lib/<AssemblyName>.dll, where a project with one target
+    keeps it.
 #>
 function Import-BsnInteropAssembly {
     [CmdletBinding()]
@@ -105,10 +118,16 @@ function Import-BsnInteropAssembly {
         [string]$ModuleRoot,
 
         [Parameter(Mandatory = $true)]
-        [string]$AssemblyName
+        [string]$AssemblyName,
+
+        [Parameter()]
+        [string]$RelativePath
     )
 
-    $assemblyPath = Join-Path -Path (Join-Path -Path $ModuleRoot -ChildPath 'lib') -ChildPath ($AssemblyName + '.dll')
+    if (-not $RelativePath) {
+        $RelativePath = Join-Path -Path 'lib' -ChildPath ($AssemblyName + '.dll')
+    }
+    $assemblyPath = Join-Path -Path $ModuleRoot -ChildPath $RelativePath
     if (-not (Test-Path -LiteralPath $assemblyPath)) {
         throw ("The interop assembly is missing at '{0}'. Run './build.ps1' to build it, or reinstall the module." -f $assemblyPath)
     }

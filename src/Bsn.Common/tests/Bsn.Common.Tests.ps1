@@ -113,4 +113,30 @@ Describe 'Import-BsnInteropAssembly (private interop loader)' {
             & $script:CommonModule { param($root) Import-BsnInteropAssembly -ModuleRoot $root -AssemblyName 'Bsn.Host' } $script:HostModuleRoot
         } | Should -Throw '*Cannot load Bsn.Host version*version 1.0.0.0 is already loaded in this session*restart the session*issues/15'
     }
+
+    It 'takes a path relative to the module root: a project with a target per platform keeps a folder per target' {
+        # Bsn.Core is built into lib/windows and lib/linux (Bsn.Core.csproj);
+        # Bsn.Core's loader hands the folder of the running system to this
+        # one. Without the path the assembly is at lib/<Name>.dll, as before.
+        $coreModuleRoot = Join-Path -Path (Split-Path -Parent -Path $moduleRoot) -ChildPath 'Bsn.Core'
+        $windows = & $script:CommonModule { [BsnOperatingSystem]::Windows }
+        $target = if ((Get-BsnOperatingSystem) -eq $windows) { 'windows' } else { 'linux' }
+        $relative = Join-Path -Path 'lib' -ChildPath (Join-Path -Path $target -ChildPath 'Bsn.Core.dll')
+        if (-not (Test-Path -LiteralPath (Join-Path -Path $coreModuleRoot -ChildPath $relative))) {
+            Set-ItResult -Skipped -Because 'requires the built Bsn.Core assembly (run ./build.ps1 first).'
+        }
+
+        Mock -ModuleName 'Bsn.Common' Get-BsnLoadedInteropAssembly { @() }
+        Mock -ModuleName 'Bsn.Common' Add-Type { }
+
+        & $script:CommonModule { param($root, $path) Import-BsnInteropAssembly -ModuleRoot $root -AssemblyName 'Bsn.Core' -RelativePath $path } $coreModuleRoot $relative
+
+        Should -Invoke -CommandName 'Add-Type' -ModuleName 'Bsn.Common' -Times 1 -Exactly -Scope It -ParameterFilter { $Path -like "*$target*Bsn.Core.dll" }
+    }
+
+    It 'names the path it was given when the assembly is missing there' {
+        {
+            & $script:CommonModule { param($root, $path) Import-BsnInteropAssembly -ModuleRoot $root -AssemblyName 'Bsn.Core' -RelativePath $path } $TestDrive 'lib/windows/Bsn.Core.dll'
+        } | Should -Throw '*is missing at*lib*windows*Bsn.Core.dll*to build it, or reinstall the module*'
+    }
 }

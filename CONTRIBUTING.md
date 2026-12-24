@@ -62,6 +62,13 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   there for "redirected stdio" (see
   [tests/system/README.md](src/Bsn.Host/tests/system/README.md)); reproduce
   CI conditions locally, for example in WSL with stdin from `/dev/null`.
+- **The help window of `Get-BsnHelp -ShowWindow` is tested for real on
+  Linux.** The CI runners install GTK 4 and run the tests on a virtual
+  display (`xvfb-run`); locally, the tests that open it are skipped, with
+  the reason, where there is no GTK 4 or no display. The window is C#
+  (`src/Bsn.Core/Bsn.Core.csproj`, .NET MAUI), its unit tests are under
+  `src/Bsn.Core/tests/csharp`, and what was measured about it is in
+  [AGENTS.md](AGENTS.md) under "Get-BsnHelp -ShowWindow".
 - **Tests have to run at all.** A data-driven `It -ForEach` must not take
   its data from `BeforeAll` or a `$script:` variable: Pester binds that
   data when the test is defined and then silently yields no test, with
@@ -157,8 +164,10 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   `Import-Module -Prefix`, so uniqueness is a publish-time guarantee,
   not a per-import opt-in. Existing published names are grandfathered.
 - C# interop code lives in real .NET projects per module; keep it
-  warning-free for netstandard2.0. New testable C# goes in its own covered
-  file under `src/Bsn.Host/tests/csharp`. A NuGet dependency ships with the
+  warning-free for netstandard2.0 (for net10.0 and net10.0-windows in
+  `Bsn.Core`, whose help window is .NET MAUI). New testable C# goes in its
+  own covered file under the module's `tests/csharp`
+  (`src/Bsn.Host/tests/csharp`, `src/Bsn.Core/tests/csharp`). A NuGet dependency ships with the
   module, and the version of a library that PowerShell itself ships with
   decides which PowerShell 7 releases the feature still runs on: read the
   NuGet rules in [AGENTS.md](AGENTS.md) before adding or bumping one, and

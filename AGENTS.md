@@ -91,9 +91,10 @@ copying an existing module by hand:
   `PSAvoidUsingComputerNameHardcoded`; suppress per test file with the
   script-level attribute + empty `param()` at the top (see
   `src/Bsn.SystemManagement/tests/Suspend-Computer.Tests.ps1`).
-- Analyzer on C#: keep `src/**/*.cs` warning-free for netstandard2.0
-  (the only target); `dotnet build` runs as part of every build task and
-  fails the pipeline on errors.
+- Analyzer on C#: keep `src/**/*.cs` warning-free, for netstandard2.0
+  (the target of every interop project but Bsn.Core's, which has
+  net10.0 and net10.0-windows); `dotnet build` runs as part of every
+  build task and fails the pipeline on errors.
 - Keep .ps1/.psm1 files ASCII-only (no em-dashes, curly quotes) to avoid
   encoding/BOM analyzer issues.
 
@@ -125,7 +126,11 @@ before:
 
 - C# interop code lives in real .NET projects, one per module
   (`src/<Module>/<Module>.csproj`, netstandard2.0, output to
-  `src/<Module>/lib/`). The module loaders load the DLL through the shared
+  `src/<Module>/lib/`) - with one exception by decision: Bsn.Core's help
+  window (`Bsn.Core.csproj`) is a .NET MAUI window, which has no
+  netstandard2.0 build, and targets `net10.0` and `net10.0-windows` into
+  `lib/linux` and `lib/windows` (see "Get-BsnHelp -ShowWindow"). The
+  module loaders load the DLL through the shared
   private `Import-BsnInteropAssembly` helper in Bsn.Common (invoked from each
   psm1) - deliberately NOT via `RequiredAssemblies`: same-version reimports
   (`Import-Module -Force`) reuse the loaded assembly, and cross-version
@@ -514,11 +519,15 @@ before:
   - `Get-Help` has `-ShowWindow` on Windows only: the engine compiles it
     out on Unix (`#if !UNIX` in `help/HelpCommands.cs`; on Linux the
     parameter does not exist). `Get-BsnHelp` declares it everywhere,
-    since parameters do not vary by platform, and refuses it with an
-    error of its own where the native cmdlet has none. It asks the
+    since parameters do not vary by platform; where the native cmdlet has
+    none, the window of this module shows the help instead (Linux), or
+    the parameter is refused with an error of its own (macOS, or a session
+    that cannot show that window). It asks the
     NATIVE CMDLET for that, with `Get-Command -CommandType Cmdlet`: a
     function that carries the full name of a cmdlet answers a lookup by
-    name, and has not its parameters.
+    name, and has not its parameters. The engine's own sample profile
+    (PSReadLine 2.4.5) binds F1 to `Get-Help <name> -ShowWindow` with no
+    platform check: on Linux, F1 ends in that binding error.
   - The window of `Get-Help` is `Microsoft.Management.UI.HelpWindow`
     (`src/Microsoft.Management.UI.Internal/`): `HelpWindowHelper` shows
     it on a window of a graphical host (`$Host.PrivateData['Window']`),
@@ -544,58 +553,104 @@ before:
     (315 letters against 268, but 81 words against 37). The culture only
     decides whether to look at all, because its help may have fallen
     back to English, which keeps the window of `Get-Help`.
+  - Which window `-ShowWindow` opens is one answer of one function,
+    `Get-BsnHelpWindowState`, asked once per instance of the module and
+    mocked as such by the routing tests (which therefore run the same on
+    every platform and edition):
+    Windows PowerShell 5.1: `Get-Help`'s own, always (that edition runs
+    on .NET Framework, where the window of this module cannot exist).
+    Windows, PowerShell 7.6 and later: the window of this module for help
+    that reads right to left, `Get-Help`'s own for the rest (on 7.0 to
+    7.5 `Get-Help`'s own for everything, silently: the assembly needs
+    .NET 10). Linux, 7.6 and later: the window of this module for every
+    help, since `Get-Help` has no `-ShowWindow` there (the request to
+    give it one is PowerShell/PowerShell#28683). macOS: refused, by
+    choice. A restricted language mode: `Get-Help`'s own on Windows,
+    refused on Linux.
   - For such help `Get-BsnHelp` opens its own window
     (`Show-BsnHelpWindow`): the window stays left to right; a line with
     a word of a right-to-left script starts at the right, every other
-    line at the left (`Get-BsnHelpWindowLine`: a header is a line that
+    line at the left. The text is the console rendering of the full view
+    (`Out-String -Width 1000`, so that the window wraps), nothing is
+    reworded; the assembly cuts it into lines (a header is a line that
     is not indented, code is the metadata of a parameter and the prompt
-    line of an example - `PS > command` on PowerShell 7, `PS C:\>command`
-    on Windows PowerShell 5.1, with no space after the `>`; consecutive
-    Persian lines of the file are joined into one paragraph). The text is
-    the console rendering of the full view (`Out-String -Width 1000`, so
-    that the window wraps), nothing is reworded.
-  - That window runs on a thread and a runspace of its own, through
-    public API only (no C#): a runspace says `ApartmentState = STA` and
-    `ThreadOptions = UseCurrentThread` BEFORE it is opened; the work of
-    a `Task` is the pipeline's `Invoke()` (which has two parameterless
-    overloads: the synchronous one answers a Collection), run on a new
-    STA thread with `RunSynchronously()` through a delegate made from
-    the method. PowerShell cannot run a script block on a thread that
-    has no runspace. With the apartment Unknown the engine moved the
-    pipeline to an MTA thread and WPF refused the window; without
-    UseCurrentThread, to a foreground thread of its own.
-  - The event handlers of that window are script blocks: the pipeline
-    runs with its runspace as the default runspace of its thread. But NO
-    script block may run when the process ends with the window open: the
-    engine has stopped the pipeline by then, and one called there throws
-    an exception nobody catches (measured: an unhandled
-    PipelineStoppedException from a handler of the Closed event ended the
-    process). The loop of an `Application` ends with its main window by
-    itself, so nothing handles that event.
-  - A message loop keeps the process alive as long as it runs, even on a
-    background thread: the render thread of WPF lives as long as the
-    dispatcher runs, and the window of `Get-Help` does the same to a
-    console that ends while it is open. So the window watches the state
-    of the runspace that asked for it and shuts its application down
-    when that runspace closes; the exit code of the console is kept.
-  - Objects of another session state are not handed into that runspace:
-    the lines are string arrays, and the script that makes the document
-    travels as TEXT (`$script:BsnHelpWindowDocumentScript`). A test
-    builds the document where it runs by invoking the module's OWN script
-    block (not a copy of its text: coverage attributes only the former to
-    the file) and reads every paragraph's direction, weight and font.
-  - The script of the window itself (`Private/Bsn.Core.HelpWindow.ps1`)
-    is a file of its own, ignored by name in `codecov.yml`: it runs in
-    another runspace, which Pester's coverage cannot observe, like the
-    hidden-console process of the ConPTY engine. Everything else of the
-    feature is measured, the failure paths included: the script of the
-    window is replaced in the module's scope by one that needs no WPF,
-    which shows the function answering `$false` with a warning (its
-    contract with the cmdlet) and throwing when that script is missing.
-    Those tests run on every platform.
-  - `Thread.SetApartmentState` throws on Linux and macOS ("COM Interop
-    is not supported on this platform"): the apartment is set only where
-    `Get-BsnOperatingSystem` answers `Windows`.
+    line of an example, `PS > command` on PowerShell 7 and
+    `PS C:\>command` on Windows PowerShell 5.1; consecutive right-to-left
+    text lines are joined into one paragraph). A search tints the lines
+    with its matches and moves from line to line; the match itself is
+    not marked inside the line (see the backends below).
+  - The window is C#: `src/Bsn.Core/Bsn.Core.csproj`, two targets from
+    one source (`net10.0-windows` into `lib/windows` on the WPF backend,
+    `net10.0` into `lib/linux` on the GTK4 backend; both of
+    dotnet/maui-labs, experimental: every published version is a
+    `0.1.0-preview`). The module loads the folder of the running OS
+    through `Import-BsnInteropAssembly -RelativePath`, lazily, with the
+    first `-ShowWindow`. Rules, each measured (pwsh 7.7.1 on Windows,
+    pwsh 7.6.5 in WSL on Ubuntu 26.04 with GTK 4.22):
+    - MAUI can be hosted inside pwsh: one application on a thread of
+      its own (an STA thread on Windows), started by the first window.
+      The command returns once the window is mapped (about half a second
+      the first time, about 60 ms for a window after that), the console
+      stays free, window after window opens on that thread, and a
+      process ends with its console and keeps its exit code with a
+      window open (the thread is a background thread; no script block
+      runs there).
+    - The application outlives its last window ON PURPOSE, because the
+      platform allows one per process: `ShutdownMode.OnExplicitShutdown`
+      on WPF; one `Hold()` on the GTK application, without which
+      `Run()` returns when the last window closes and GTK stays on the
+      thread that initialized it.
+    - On Linux GTK ends the WHOLE PROCESS when it cannot open a display
+      ("Failed to open display", exit code 1): the session's shell. So
+      nothing of GTK is started before a display is known to be
+      reachable from the environment alone (`LinuxDisplay`: the Wayland
+      socket under `$XDG_RUNTIME_DIR`, or the X11 socket of `DISPLAY`).
+    - The application id on the session bus is one per process and a
+      valid D-Bus name: no element of it may begin with a digit (GTK
+      rejects "io.bsn.bsn-core.1234" and creates no application).
+    - A variable set with `$env:X = ...` or
+      `Environment.SetEnvironmentVariable` is NOT in the C environment
+      on Unix (measured on .NET 10: `getenv` answers "unset" after
+      both; a child process does get it). Native libraries read
+      `getenv`: call libc `setenv` (the assembly does, for GDK_DISABLE).
+    - The console is the user's: GTK's layout warnings and Mesa's
+      complaints went to stderr in WSL. They go to the trace now (a GLib
+      writer function for GTK 4's structured logging - its messages
+      carry a timestamp -, a handler for the older `g_log`), and in WSL
+      GDK's OpenGL is switched off up front (`GDK_DISABLE=gl`), where
+      the compositor hands a client no GPU and Mesa would say so.
+    - The backends are previews and have gaps, each measured on the WPF
+      backend: a `Label` with `FormattedText` is not laid out as one
+      text (the spans came out larger than the text and the lines
+      overlapped, with or without a font on every span), and a
+      `Label`'s background is not drawn (only Border, BoxView, Button,
+      Entry, Picker and SearchBar map one). Hence plain `Text` per line,
+      and a `Border` around each line for the tint.
+    - Names that cost a compile each: `CreateWindow` takes
+      `Microsoft.Maui.IActivationState` (the root namespace, not
+      `ApplicationModel`); MAUI 10 has no timer class, a timer is what
+      `Dispatcher.CreateTimer()` answers; the property is
+      `Entry.Placeholder`; a MAUI `Window` takes a `Page`, not a
+      `Content`.
+    - Building the Windows target on Linux needs
+      `<EnableWindowsTargeting>true</EnableWindowsTargeting>`
+      (NETSDK1100), and CI builds every csproj on every runner. No MAUI
+      workload is needed: the UI is C#, no XAML (the XAML compilers
+      belong to the workloads, which the help-site runner does not
+      have).
+    - MAUI 10.0.41 depends on Microsoft.Extensions.Validation 10.0.0
+      (CVE-2026-136568): the project references the patched version
+      directly. MAUI 10 means .NET 10, the floor of the window on
+      PowerShell 7 (7.6); MAUI 11 would raise that floor to 7.7.
+  - A capture of the screen is not an instrument for a window: with the
+    display off, the client area of a WPF window comes out blank
+    (hardware-composed content stops updating while GDI-drawn title
+    bars go on), for `Get-Help`'s own window as for this one, and
+    `CopyFromScreen` shows it blank even with the display on. Take a
+    window's picture with `PrintWindow` and its flag 2, or let the
+    toolkit render its own tree (WPF `RenderTargetBitmap`; GTK
+    `WidgetPaintable` through the native's renderer), which needs no
+    display at all.
   - CI runs Pester on PowerShell 7 only, so a line that only Windows
     PowerShell 5.1 executes is never covered anywhere. Write such a
     branch as a comment where it belongs (why nothing happens there),
@@ -959,7 +1014,12 @@ before:
 
 - CI (`.github/workflows/CI.yml`) runs Analyze+Test on windows/ubuntu/macos
   for every push/PR. Never make tests that actually suspend/sleep a machine —
-  all suspend-path tests are mocked.
+  all suspend-path tests are mocked. On Linux the runners also get GTK 4
+  and Xvfb, and the test step runs under `xvfb-run -a pwsh -NoProfile
+  -Command "./build.ps1 ..."`: so the help window of Get-BsnHelp opens
+  for real there. Without a display GTK would end the process, and the
+  cmdlet refuses before that (which is tested with the display taken
+  away).
 - Docs (`.github/workflows/Docs.yml`): builds the online help site from
   `docs/` with DocFX and deploys it to GitHub Pages on pushes to main;
   PRs touching `docs/`, `docfx.json` or the workflow run the same build.
@@ -1026,8 +1086,9 @@ before:
   through both script(1) flavours with shell shims, so the BSD path runs
   on Linux CI and the util-linux path on macOS CI. See
   tests/system/README.md for the full architecture diagram.
-- C# unit tests (NUnit + coverlet) live in `src/Bsn.Host/tests/csharp`
-  and run inside the build's Test task (`dotnet test`, Cobertura
+- C# unit tests (NUnit + coverlet) live in `src/<Module>/tests/csharp`
+  (Bsn.Host, Bsn.Core) and run inside the build's Test task
+  (`dotnet test`, Cobertura
   coverage uploaded to Codecov under the `csharp` flag). The module
   csproj excludes `tests/**` from the shipped assembly. `codecov.yml`
   explicitly ignores the C# sources that cannot be unit tested
@@ -1038,13 +1099,16 @@ before:
   The same holds for PowerShell that runs where Pester's coverage cannot
   observe it (another process, another runspace): its file is ignored by
   name with the reason, and what CAN run in the tests stays in a measured
-  file (`Bsn.Core.HelpWindow.ps1`, the script of the help window, next to
-  the measured `Show-BsnHelpWindow.ps1`).
+  file. Bsn.Core needs no such ignore: its window is C#, opened for real
+  by its NUnit tests where the platform can show it.
 - Dependabot (`.github/dependabot.yml`): weekly github-actions updates
   grouped into a single PR (labels `dependencies`/`ci`, commit prefix
   `ci`); weekly nuget updates per interop project (live for Bsn.Host's
   System.Text.Json, dormant for Bsn.SystemManagement until it takes a
-  package). A major bump of System.Text.Json raises the PowerShell 7
+  package, live for Bsn.Core's MAUI and the preview backends of
+  dotnet/maui-labs: a newer backend may need another line of MAUI, and
+  MAUI 11 raises the floor of the help window to PowerShell 7.7). A major
+  bump of System.Text.Json raises the PowerShell 7
   floor of Bsn.Host (see the NuGet rules above) and fails the test that
   pins the major version: treat it as a compatibility decision, not a
   routine update.
