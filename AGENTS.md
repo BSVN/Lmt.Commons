@@ -638,7 +638,7 @@ before:
     an Appium server (https://appium.io): with the WinCore driver on
     Windows (UI Automation) and the Linux driver on Linux (AT-SPI, the
     accessibility bus of GNOME and KDE). `./build.ps1` does not run them
-    - the file is named without `.Tests` on purpose; CI runs them on
+    - their file is named without `.Tests` on purpose; CI runs them on
     windows-latest and, in a headless KWin, on ubuntu-latest
     (`CI.yml`); `tests/ui/README.md` says how to run them by hand. The
     rules, each measured:
@@ -680,6 +680,24 @@ before:
       the tests never click it. The buttons are clicked by their action.
     - A search box of WPF takes one line of a pasted text; a search box
       of GTK takes a text of many lines as one.
+    - Typing answers when the driver has INJECTED the keys, not when the
+      window has made them into text. The first run of the Windows UI
+      step on the hosted runner read the count of a search while the
+      search box still held its first letter (`32 match(es)`, for a
+      search whose count is 13); the same file had passed on three faster
+      machines and never shown it. So nothing that depends on typed text
+      is read before `Wait-BsnAppiumText` has answered for the box that
+      was typed into. The box is what is watched, not the count: the
+      window counts in the very handler of the text change
+      (`HelpWindowPage.ShowSearch`), so once the box holds the text the
+      count is its count. `tests/ui/Appium.Client.Tests.ps1` pins the
+      wait in `./build.ps1` on every runner, with the driver mocked - the
+      one file under `tests/ui` that runs there, since it needs no
+      server. The wait was also proven against a window made slow on
+      purpose (a wrapper around `Invoke-BsnAppiumRequest` answering the
+      box and the count 1.5 s behind the injected keys): without it the
+      test failed with the very message CI printed; with it, 6 of 6 and
+      no stale answer reaching a read of the count.
     - To attach on Linux, the app has to publish its tree: the test
       starts the console of the window with `GTK_A11Y=atspi`, as the
       driver does for an app it launches, and the driver switches
@@ -705,6 +723,18 @@ before:
       6 on Windows, 6 of 6 in WSL. `appium driver install` refuses a
       driver that is installed already, so each step installs only what
       `appium driver list --installed` does not show.
+    - `npm install` in a workflow carries `--ignore-scripts`: SonarCloud
+      fails the gate without it (S6505), and for Appium 4.1.0 it changes
+      nothing. Measured over the tree that command installs, 205 package
+      manifests: none has a script npm runs on an install; 15 have
+      `prepare`, which npm runs for a package from a folder or a
+      repository, never one from the registry. `appium driver install`
+      runs npm its own way instead (`appium/build/lib/utils/npm.js`:
+      `--no-progress --no-audit --save-exact --global-style
+      --no-package-lock`, with scripts): the Linux driver's tree, 88
+      packages, has no such script, and the WinCore driver's, 85, exactly
+      one - `koffi`, which loads with no native file at all, so the driver
+      works either way.
     - Linux UI tests can also run on a real desktop: the Ubuntu 26.04 VM
       of the maintainer (GNOME 50 on Wayland) passed 6 of 6 with the
       screen unlocked. A locked screen gives the driver no keyboard.
@@ -1102,6 +1132,14 @@ before:
   Microsoft.PowerShell.Core` lists nothing). Defined in `BeforeAll`,
   removed in `AfterAll` with `Remove-Item -Path 'function:<full name>'`.
 - `Assert-MockCalled` has no `-Because`; only `Should` has.
+- `Should -Throw -ExpectedMessage` matches a WILDCARD pattern: `[...]` in
+  the expected message is a character class there, and one that does not
+  close fails the assertion itself ("The specified wildcard character
+  pattern is not valid") rather than the test's subject. A message that
+  names a text in brackets (the wait of the UI tests says `does not hold
+  [text]`) is matched around them; and a backtick before `[` inside a
+  double-quoted string is eaten as a string escape, so it escapes
+  nothing for that match.
 - A test that gives the session another UI culture puts it back in
   `AfterEach`: for a later test, `-UICulture` for that culture then
   equals the culture of the session, and the lookup takes the path of the

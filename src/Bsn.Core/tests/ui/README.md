@@ -97,14 +97,23 @@ That is the driver's own script for a headless KWin
 The CI workflow runs the tests on `windows-latest` and, this way, on
 `ubuntu-latest`.
 
+### The client's own tests
+
+`Appium.Client.Tests.ps1` needs no server - the driver's answers are
+given by a mock - so `./build.ps1` runs it on every runner, like any
+other test file. It pins the one rule of the client that CI taught (the
+last one below): that a typing is not at once a text.
+
 ## Rules of these tests
 
-- **Named without `.Tests` on purpose.** `./build.ps1` runs every
-  `*.Tests.ps1` under `tests/` on every runner, and these need an
-  Appium server. Without one they would only skip, and skipped tests
-  that nobody missed are worse than tests that are not there. So nothing
-  runs them but the runner, and the runner skips every test with the
-  reason when there is no server.
+- **The file that drives the window is named without `.Tests` on
+  purpose.** `./build.ps1` runs every `*.Tests.ps1` under `tests/` on
+  every runner, and driving the window needs an Appium server. Without
+  one those tests would only skip, and skipped tests that nobody missed
+  are worse than tests that are not there. So nothing runs them but the
+  runner, and the runner skips every test with the reason when there is
+  no server. (The client's own tests, which need none, do carry the
+  name.)
 - **They never type into a window of someone's work.** Both drivers inject
   real input, which reaches whichever window of the desktop has the
   keyboard. Before a test sends any, it asks whether the help window is
@@ -123,3 +132,13 @@ The CI workflow runs the tests on `windows-latest` and, this way, on
   in a scroll viewer), and a click "on the element" lands at its centre,
   below the window. The keyboard reaches it instead: the driver sets the
   focus on Windows, Tab does on Linux.
+- **Nothing is read after a typing before the box holds the text.**
+  Typing answers when the driver has injected the keys, not when the
+  window has made them into text. On the hosted Windows runner of CI a
+  test read the count of a search while the search box still held its
+  first letter (`32 match(es)`, for a search whose count is 13); on three
+  faster machines the same test had never shown it. So the test waits
+  (`Wait-BsnAppiumText`) until the box holds exactly what was typed, and
+  reads the count only then. The box is what is watched, not the count:
+  the window counts in the very handler of the text change, so once the
+  box holds the text, the count is its count.

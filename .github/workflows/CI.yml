@@ -168,7 +168,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          npm install --global appium@4.1.0 --no-fund --no-audit
+          # --ignore-scripts holds back what a package would run while it is
+          # installed. None of Appium's own tree has such a script (looked at
+          # package by package: only `prepare`, which npm runs for a package
+          # from a folder or a repository, never one from the registry).
+          npm install --global appium@4.1.0 --no-fund --no-audit --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Appium could not be installed.' }
           # Only where it is not there yet: the install refuses a driver twice.
           if (-not ((appium driver list --installed) -match 'wincore@6\.2\.5')) {
@@ -207,7 +211,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get install -y -qq --no-install-recommends kwin-wayland kwin-common at-spi2-core dbus-x11
-          npm install --global appium@4.1.0 --no-fund --no-audit
+          # --ignore-scripts as in the Windows step above: no package of
+          # Appium's own tree has a script that runs while it is installed.
+          npm install --global appium@4.1.0 --no-fund --no-audit --ignore-scripts
           appium driver list --installed | grep -q 'linux@1.4.1' || appium driver install --source=npm @appium/linux-driver@1.4.1
           # The session of the tests, as the driver's own script for a
           # headless KWin makes it (appium-linux-driver,

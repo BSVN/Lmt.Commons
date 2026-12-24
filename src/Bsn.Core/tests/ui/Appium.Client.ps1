@@ -108,6 +108,38 @@ function Get-BsnAppiumAttribute {
     return Invoke-BsnAppiumRequest -Server $Element.Session.Server -Method 'Get' -Path ('/session/{0}/element/{1}/attribute/{2}' -f $Element.Session.Id, $Element.Id, $Name)
 }
 
+function Wait-BsnAppiumText {
+    # Waits until an element's text is exactly the text given, and throws
+    # when it is not after the time given. It only looks: nothing is sent.
+    #
+    # Typing into an element answers when the driver has INJECTED the keys,
+    # not when the application has made them into text - that happens at the
+    # application's own pace. Measured: on the hosted Windows runner of CI a
+    # test read the count of a search while the search box still held its
+    # first letter (32 match(es), for a search whose count is 13), where the
+    # same test passed on three faster machines and never showed it. So
+    # nothing is read that depends on typed text before this has answered.
+    # Appium.Client.Tests.ps1 pins this wait, with the driver mocked.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Element,
+        [Parameter(Mandatory = $true)][string]$Attribute,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text,
+        [ValidateRange(1, 600000)][int]$Milliseconds = 20000,
+        [ValidateRange(1, 10000)][int]$PollMilliseconds = 100
+    )
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $held = $null
+    while ($true) {
+        # [string]: a driver may answer an empty text with $null.
+        $held = [string](Get-BsnAppiumAttribute -Element $Element -Name $Attribute)
+        if ($held -ceq $Text) { return }
+        if ($clock.Elapsed.TotalMilliseconds -ge $Milliseconds) { break }
+        Start-Sleep -Milliseconds $PollMilliseconds
+    }
+    throw ('The element does not hold [{0}] after {1} ms; it holds [{2}].' -f $Text, $Milliseconds, $held)
+}
+
 function Send-BsnAppiumText {
     # Types text into an element, as into a field.
     [CmdletBinding()]

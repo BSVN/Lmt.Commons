@@ -90,6 +90,9 @@ BeforeAll {
         }
     }
 
+    # The attribute by which the driver says what the search box holds.
+    $script:SearchTextAttribute = if ($script:OnWindows) { 'Value' } else { 'text' }
+
     function Open-BsnUiSubject {
         # A pwsh of its own that opens the help window of each topic; it
         # answers once they are up (Wait-BsnUiSubject) and lives on until
@@ -324,7 +327,14 @@ Describe 'The help window of Get-BsnHelp, driven through Appium' {
         $search = Find-BsnUiControl -Session $script:Session -AutomationId 'HelpSearch'
         $count = Find-BsnUiControl -Session $script:Session -AutomationId 'HelpMatchCount'
 
+        # Typing answers when the driver has injected the keys, not when the
+        # window has made them into text (Wait-BsnAppiumText says what that
+        # cost on a slow runner). So nothing of the search is read before the
+        # box holds what was typed: the window counts in the very handler
+        # that sees its text change (HelpWindowPage.ShowSearch), which makes
+        # the count the count of what the box holds, once it holds it.
         Send-BsnAppiumText -Element $search -Text 'Get-BsnHelp'
+        Wait-BsnAppiumText -Element $search -Attribute $script:SearchTextAttribute -Text 'Get-BsnHelp'
         $shown = Get-BsnAppiumText -Element $count
         $shown | Should -Match '^\d+ match\(es\)$' -Because 'the window says how many matches the search has'
         $matchCount = [int]([regex]::Match($shown, '^\d+').Value)
@@ -333,9 +343,11 @@ Describe 'The help window of Get-BsnHelp, driven through Appium' {
         # Another word after the first narrows the search as the user goes on
         # typing, and a word that is not in the help leaves nothing.
         Send-BsnAppiumText -Element $search -Text ' nothing-of-this-at-all'
+        Wait-BsnAppiumText -Element $search -Attribute $script:SearchTextAttribute -Text 'Get-BsnHelp nothing-of-this-at-all'
         Get-BsnAppiumText -Element $count | Should -BeExactly '0 match(es)'
 
         Clear-BsnAppiumText -Element $search
+        Wait-BsnAppiumText -Element $search -Attribute $script:SearchTextAttribute -Text ''
         Get-BsnAppiumText -Element $count | Should -BeNullOrEmpty -Because 'the search box is empty again'
     }
 
@@ -349,6 +361,7 @@ Describe 'The help window of Get-BsnHelp, driven through Appium' {
         $count = Find-BsnUiControl -Session $script:Session -AutomationId 'HelpMatchCount'
 
         Send-BsnAppiumText -Element $search -Text 'Get-BsnHelp'
+        Wait-BsnAppiumText -Element $search -Attribute $script:SearchTextAttribute -Text 'Get-BsnHelp'
         $shown = Get-BsnAppiumText -Element $count
         [int]([regex]::Match($shown, '^\d+').Value) | Should -BeGreaterThan 1 -Because 'Next and Previous need more than one match to move between'
 
@@ -474,12 +487,7 @@ Describe 'The help window of Get-BsnHelp, driven through Appium' {
             $clock = [System.Diagnostics.Stopwatch]::StartNew()
             while ($clock.Elapsed.TotalSeconds -lt 10 -and [string]::IsNullOrEmpty($pasted)) {
                 Start-Sleep -Milliseconds 200
-                if ($script:OnWindows) {
-                    $pasted = [string](Get-BsnAppiumAttribute -Element $search -Name 'Value')
-                }
-                else {
-                    $pasted = [string](Get-BsnAppiumAttribute -Element $search -Name 'text')
-                }
+                $pasted = [string](Get-BsnAppiumAttribute -Element $search -Name $script:SearchTextAttribute)
             }
             $pasted.StartsWith($firstLine, [System.StringComparison]::Ordinal) | Should -BeTrue -Because ('the search box holds the copy, from its first line on; it holds [{0}]' -f $pasted)
             [regex]::Matches($pasted, '[\u0600-\u06FF]').Count | Should -BeGreaterThan 0 -Because 'the Persian text came through the clipboard as it is'

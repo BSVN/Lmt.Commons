@@ -79,16 +79,18 @@ be reproduced with the `SonarAnalyzer.CSharp` package before a push - see
   [AGENTS.md](AGENTS.md) under "Get-BsnHelp -ShowWindow".
 - **The UI tests of the help window drive it through Appium, and
   `./build.ps1` does not run them.** They live in
-  `src/Bsn.Core/tests/ui` and are named without `.Tests` on purpose:
-  they need an Appium server with the driver of the platform (WinCore on
-  Windows, the Linux driver on Linux). CI runs them on `windows-latest`
-  and, in a headless KWin, on `ubuntu-latest`; by hand,
-  follow `src/Bsn.Core/tests/ui/README.md`. Both drivers send real
-  keyboard and mouse input to whichever window of the desktop has the
-  focus, so the tests skip when the help window is not the window that
-  has the keyboard: do not run them on a desktop somebody is working
+  `src/Bsn.Core/tests/ui`; the file that drives the window is named
+  without `.Tests` on purpose: it needs an Appium server with the driver
+  of the platform (WinCore on Windows, the Linux driver on Linux). CI
+  runs it on `windows-latest` and, in a headless KWin, on `ubuntu-latest`;
+  by hand, follow `src/Bsn.Core/tests/ui/README.md`. Both drivers send
+  real keyboard and mouse input to whichever window of the desktop has
+  the focus, so the tests skip when the help window is not the window
+  that has the keyboard: do not run them on a desktop somebody is working
   at. Their own summary line (`Tests passed: ...`) stands next to
-  Pester's in the log of the job.
+  Pester's in the log of the job. The unit tests of their WebDriver
+  client (`Appium.Client.Tests.ps1`, the driver mocked) need no server
+  and run in `./build.ps1` like every other test file.
 - **Tests have to run at all.** A data-driven `It -ForEach` must not take
   its data from `BeforeAll` or a `$script:` variable: Pester binds that
   data when the test is defined and then silently yields no test, with
