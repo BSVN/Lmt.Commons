@@ -37,9 +37,12 @@
          every csproj on every runner); the SDK builds a Windows target on
          another system only when told to (NETSDK1100). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <!-- The UI is built in C#, not in XAML: the XAML compilers of MAUI
-         belong to its workloads, which a library that is compiled by
-         './build.ps1' on a help-site runner must not need. -->
+    <!-- The UI is built in C#. That is a choice, not a constraint (measured
+         on an SDK with no workload installed): this library compiles a XAML
+         page without one, because the backends bring the XAML compiler's
+         package along (Microsoft.Maui.Controls.Build.Tasks). What needs
+         the workload is UseMaui, which an app needs and this library does
+         not use: with it, dotnet build fails with NETSDK1147. -->
     <GenerateLibraryLayout>false</GenerateLibraryLayout>
   </PropertyGroup>
 

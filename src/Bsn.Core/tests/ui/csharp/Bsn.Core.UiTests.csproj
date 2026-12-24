@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- NUnit UI tests of the help window of Get-BsnHelp, driven through
+       Appium with its official client for .NET (Appium.WebDriver): WinCore
+       on Windows, the Linux driver on Linux. The window is opened in the
+       test's own process by HelpWindowHost - as the unit tests under
+       tests/csharp open it - and driven from outside, as a user drives it.
+       Because it runs in the test process, coverlet sees what the driving
+       exercises: the handlers of the page, the key handler of the window,
+       the scroll to a match. That is coverage no other test reports.
+
+       './build.ps1' compiles this project (it compiles every project under
+       src) but does not run it: the tests need an Appium server with the
+       driver of the platform. CI runs them in the steps that start one;
+       tests/ui/README.md says how to run them by hand.
+
+       The assembly is built for two targets, one per system; a test project
+       takes one, that of the system it runs on. -->
+  <PropertyGroup>
+    <TargetFramework Condition="$([MSBuild]::IsOSPlatform('Windows'))">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="!$([MSBuild]::IsOSPlatform('Windows'))">net10.0</TargetFramework>
+    <!-- The Windows backend is WPF, which comes with the desktop framework:
+         the test host has to run on that; and UI Automation, by which the
+         tests find the window's handle and ask who has the keyboard, is
+         part of it too. -->
+    <UseWPF Condition="$([MSBuild]::IsOSPlatform('Windows'))">true</UseWPF>
+    <DefineConstants Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);BSN_UITESTS_WINDOWS</DefineConstants>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- The SDK of a runner can be newer than the target (CI has the newest
+         release): the tests run on the newest .NET it has, 10 or later. -->
+    <RollForward>LatestMajor</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Appium.WebDriver" Version="9.1.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Bsn.Core.csproj" />
+  </ItemGroup>
+
+</Project>

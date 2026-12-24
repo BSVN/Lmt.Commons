@@ -88,6 +88,20 @@ namespace Bsn.Core.Interop.Help
         /// <summary>The number of matches of the search, or 0 without a search.</summary>
         public int MatchCount => HelpDocumentView.CountMatches(_lines, Search);
 
+        /// <summary>The match the search is on: -1 while none is chosen (no search, or none moved to yet), else its number among the matches.</summary>
+        public int CurrentMatch => _current;
+
+        /// <summary>The search box as the platform has it: for platform code that must know whether the keyboard is in it.</summary>
+        internal object? SearchBoxPlatform => _search.Handler?.PlatformView;
+
+        /// <summary>
+        /// What Enter in the search box does: Next. The path of the
+        /// Completed event, for a platform whose backend raises none for
+        /// an entry (the GTK4 backend raises none: measured, the entry's
+        /// own activate, which a Return key emits, moved nothing).
+        /// </summary>
+        internal void SearchCompleted() => Move(1);
+
         /// <summary>The text of every line, as it was handed to the window.</summary>
         public string Text => string.Join(Environment.NewLine, _lines.Select(line => line.Text));
 

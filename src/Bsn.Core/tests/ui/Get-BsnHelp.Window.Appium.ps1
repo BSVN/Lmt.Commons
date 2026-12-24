@@ -246,11 +246,25 @@ BeforeAll {
         # another window.
         param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Session)
         if ($script:OnWindows) {
-            $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
-            if ($null -eq $focused -or [int]$focused.Current.ProcessId -eq [int]$Subject.Process.Id) {
-                return ''
+            # Waited for, a moment: a window just shown is not at once the
+            # window that has the keyboard, and "no element has it" is no
+            # answer to type on - the keys would go to whichever window is
+            # in front when they arrive. Only a window of the subject having
+            # the keyboard is a yes.
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($clock.Elapsed.TotalSeconds -lt 5) {
+                try {
+                    $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+                    if ($null -eq $focused) { Start-Sleep -Milliseconds 100; continue }
+                    if ([int]$focused.Current.ProcessId -eq [int]$Subject.Process.Id) { return '' }
+                    return ('another window has the keyboard focus ("{0}"): the test will not type into it.' -f $focused.Current.Name)
+                }
+                catch [System.Windows.Automation.ElementNotAvailableException] {
+                    # The element that had the keyboard went meanwhile: asked again.
+                    Start-Sleep -Milliseconds 100
+                }
             }
-            return ('another window has the keyboard focus ("{0}"): the test will not type into it.' -f $focused.Current.Name)
+            return 'no window of the console that opened the help got the keyboard within 5 seconds: the test will not type into whichever window has it.'
         }
         try {
             $null = Invoke-BsnAppiumRequest -Server $Session.Server -Method 'Get' -Path ('/session/{0}/element/active' -f $Session.Id)

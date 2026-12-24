@@ -86,7 +86,14 @@ namespace Bsn.Core.Interop.Help
         }
 
         // The Escape key closes the window, from every widget in it: the
-        // controller sees the key before the widget does.
+        // controller sees the key before the widget does. The Return key is
+        // Next when the keyboard is in the search box: the GTK4 backend
+        // raises no Completed for an entry (measured: the entry's own
+        // activate, which a Return key emits, moves nothing), where the WPF
+        // backend raises it on Enter. The keyboard counts as in the search
+        // box also while no widget of the window has it, as right after the
+        // window was shown: the box is where the window opens, and a
+        // Return that reaches no widget must not be lost.
         public static void HookEscape(HelpWindow window, object platformView, System.Action close)
         {
             if (platformView is not Gtk.Widget widget)
@@ -104,9 +111,50 @@ namespace Bsn.Core.Interop.Help
                     return true;
                 }
 
+                var page = window.PageContent;
+                if (IsReturn(args.Keyval) && (NothingHasTheKeyboard(widget) || TheKeyboardIsIn(widget, page.SearchBoxPlatform)))
+                {
+                    page.SearchCompleted();
+                    return true;
+                }
+
                 return false;
             };
             widget.AddController(controller);
+        }
+
+        private static bool IsReturn(uint keyval)
+        {
+            return keyval == Gdk.Constants.KEY_Return
+                || keyval == Gdk.Constants.KEY_KP_Enter
+                || keyval == Gdk.Constants.KEY_ISO_Enter;
+        }
+
+        // Whether no widget of the window has the keyboard.
+        private static bool NothingHasTheKeyboard(Gtk.Widget window)
+        {
+            return window.GetFocusChild() is null;
+        }
+
+        // Whether the keyboard is in a widget, or in one inside it: the
+        // chain of the focus runs from the window down, and ends inside
+        // the entry (it has a child of its own), not on it.
+        private static bool TheKeyboardIsIn(Gtk.Widget window, object? widget)
+        {
+            if (widget is null)
+            {
+                return false;
+            }
+
+            for (var child = window.GetFocusChild(); child is not null; child = child.GetFocusChild())
+            {
+                if (ReferenceEquals(child, widget))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // An exception in work posted to the UI thread is reported, and ends

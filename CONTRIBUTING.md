@@ -79,18 +79,25 @@ be reproduced with the `SonarAnalyzer.CSharp` package before a push - see
   [AGENTS.md](AGENTS.md) under "Get-BsnHelp -ShowWindow".
 - **The UI tests of the help window drive it through Appium, and
   `./build.ps1` does not run them.** They live in
-  `src/Bsn.Core/tests/ui`; the file that drives the window is named
-  without `.Tests` on purpose: it needs an Appium server with the driver
+  `src/Bsn.Core/tests/ui`, in two sets. `Get-BsnHelp.Window.Appium.ps1`
+  (Pester) drives the window as the cmdlet opens it, in a console of its
+  own, and is named without `.Tests` on purpose. `csharp/` is an NUnit
+  project on Appium's client for .NET (the package `Appium.WebDriver`)
+  that opens the window in the test's own process and drives it from
+  outside; `./build.ps1` compiles that project, as every project under
+  `src`, and does not run it. Both need an Appium server with the driver
   of the platform (WinCore on Windows, the Linux driver on Linux). CI
-  runs it on `windows-latest` and, in a headless KWin, on `ubuntu-latest`;
-  by hand, follow `src/Bsn.Core/tests/ui/README.md`. Both drivers send
-  real keyboard and mouse input to whichever window of the desktop has
-  the focus, so the tests skip when the help window is not the window
-  that has the keyboard: do not run them on a desktop somebody is working
-  at. Their own summary line (`Tests passed: ...`) stands next to
-  Pester's in the log of the job. The unit tests of their WebDriver
-  client (`Appium.Client.Tests.ps1`, the driver mocked) need no server
-  and run in `./build.ps1` like every other test file.
+  runs both, through `Run-UiTests.ps1`, on `windows-latest` and, in a
+  headless KWin, on `ubuntu-latest`; by hand, follow
+  `src/Bsn.Core/tests/ui/README.md`. Both drivers send real keyboard and
+  mouse input to whichever window of the desktop has the focus, so the
+  tests skip when the help window is not the window that has the
+  keyboard: do not run them on a desktop somebody is working at. Their
+  own summary lines (`Tests passed: ...` of the Pester tests, `NUnit UI
+  tests: ...` of the C# ones) stand next to Pester's in the log of the
+  job. The unit tests of the Pester set's WebDriver client
+  (`Appium.Client.Tests.ps1`, the driver mocked) need no server and run
+  in `./build.ps1` like every other test file.
 - **Tests have to run at all.** A data-driven `It -ForEach` must not take
   its data from `BeforeAll` or a `$script:` variable: Pester binds that
   data when the test is defined and then silently yields no test, with

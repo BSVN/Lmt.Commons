@@ -9,10 +9,18 @@ it**, through an [Appium](https://appium.io) server:
 - on Linux with the **Linux** driver, which reads and drives GTK through
   AT-SPI, the accessibility bus of GNOME and KDE.
 
-Every other test of the window asks it from within its process. These
+A second set does the same for the window itself, in C#: `csharp/` is
+an NUnit project on Appium's client for .NET (the package
+`Appium.WebDriver`). It opens the window in the test's own process, by
+`HelpWindowHost` - as the unit tests under `tests/csharp` do - and drives
+it from outside. So it can hold what the driver reads against what the
+window says of itself, and coverlet measures what the driving exercises:
+with `-CoverageReport` the runner writes that report next to the build's.
+
+Every other test of the window asks it from within its process. These two
 look at it from without: what a user sees, types, selects and closes.
 
-The tests speak the WebDriver protocol to the server themselves
+The Pester tests speak the WebDriver protocol to the server themselves
 (`Appium.Client.ps1`): no client package is needed, and the file is the
 same on both platforms. Only the way a session is attached differs, and
 the way a control is found (below).
@@ -35,13 +43,18 @@ the way a control is found (below).
 
 The window under test is opened by a `pwsh` of its own (`Subject.ps1`),
 exactly as a user opens it, and that console lives on while the window
-is open.
+is open. The C# tests hold the window to the same six things, with the
+window in their own process, and to what only that can show: that what
+the driver reads is what the window says of itself - the count of the
+matches, the match that Next and Previous moved to.
 
 ## Running them
 
 The server is not started by the tests: start one with the driver of the
-platform, then run the runner. Node.js 22.22 or newer is needed by
-Appium 4.
+platform, then run the runner, which runs both sets. Node.js 22.22 or
+newer is needed by Appium 4, the .NET SDK 10 for the C# tests. Each set
+prints its own line at the end (`Tests passed: ...`, `NUnit UI tests:
+...`): read them, and the reasons above a skip.
 
 ### Windows
 
@@ -56,14 +69,16 @@ appium                                   # listens on http://127.0.0.1:4723
 
 Appium has to run inside the session that owns the desktop, with its
 D-Bus session and its display, and the screen has to be unlocked: a
-locked screen gives the driver no keyboard.
+locked screen gives the driver no keyboard. The C# tests need
+`GTK_A11Y=atspi` in the environment the runner is started with: GTK
+publishes its tree to the driver only when it is asked before it starts.
 
 ```sh
 npm install --global appium@4.1.0
 appium driver install --source=npm @appium/linux-driver
 appium driver doctor linux                # says what the session offers
 appium
-pwsh -NoProfile -File src/Bsn.Core/tests/ui/Run-UiTests.ps1
+GTK_A11Y=atspi pwsh -NoProfile -File src/Bsn.Core/tests/ui/Run-UiTests.ps1
 ```
 
 The driver switches accessibility on for the session and leaves it on
@@ -83,7 +98,7 @@ sudo apt-get install -y --no-install-recommends kwin-wayland kwin-common at-spi2
 npm install --global appium@4.1.0
 appium driver install --source=npm @appium/linux-driver
 dbus-run-session -- bash -c '
-  export WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland
+  export WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland GTK_A11Y=atspi
   export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
   kwin_wayland --virtual --no-lockscreen --width 1280 --height 800 --socket wayland-0 &
   until [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do sleep 0.2; done
@@ -95,9 +110,12 @@ dbus-run-session -- bash -c '
 That is the driver's own script for a headless KWin
 (`.github/scripts/headless-kwin.sh` in appium-linux-driver), in short.
 The CI workflow runs the tests on `windows-latest` and, this way, on
-`ubuntu-latest`.
+`ubuntu-latest`, with `-CoverageReport out/csharp-coverage.Bsn.Core.Window.xml`:
+the window runs in the test's own process in the C# tests, so coverlet
+measures what their driving exercises, and that report goes next to the
+build's, where the uploads of the job take it.
 
-### The client's own tests
+### Their own tests in the build
 
 `Appium.Client.Tests.ps1` needs no server - the driver's answers are
 given by a mock - so `./build.ps1` runs it on every runner, like any
@@ -106,19 +124,26 @@ last one below): that a typing is not at once a text.
 
 ## Rules of these tests
 
-- **The file that drives the window is named without `.Tests` on
-  purpose.** `./build.ps1` runs every `*.Tests.ps1` under `tests/` on
-  every runner, and driving the window needs an Appium server. Without
-  one those tests would only skip, and skipped tests that nobody missed
-  are worse than tests that are not there. So nothing runs them but the
-  runner, and the runner skips every test with the reason when there is
-  no server. (The client's own tests, which need none, do carry the
-  name.)
+- **`./build.ps1` does not run them, and does not count them as
+  coverage.** It runs every `*.Tests.ps1` under `tests/` on every runner,
+  and driving the window needs an Appium server: without one those tests
+  would only skip, and skipped tests that nobody missed are worse than
+  tests that are not there. So the Pester file that drives the window is
+  named without `.Tests`, and the C# project lives under `tests/ui`, not
+  under `tests/csharp`, where the Test task runs the NUnit projects. (The
+  build does compile that project, as every project under `src`.) The
+  client's own tests, which need no server, do carry the name. No
+  coverage report can list a test, and Codecov leaves out a file it knows
+  for a test by that name only: `codecov.yml` names this folder.
 - **They never type into a window of someone's work.** Both drivers inject
   real input, which reaches whichever window of the desktop has the
   keyboard. Before a test sends any, it asks whether the help window is
   the window that has the keyboard, and skips with the reason when
-  another one has. The focus is looked at, never taken.
+  another one has - and when none has, too: a window just shown is not at
+  once the one that has the keyboard, and on "no element has it" the keys
+  would go to whichever window is in front when they arrive. So the
+  answer is waited for, a moment, and only the help window having the
+  keyboard is a yes. The focus is looked at, never taken.
 - **How a control is found.** On Windows every control carries an
   `AutomationId` and UI Automation reports it. GTK reports no id for a
   widget made in code (GTK 4 has a getter for the id AT-SPI shows, and no

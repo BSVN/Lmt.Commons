@@ -149,15 +149,20 @@ jobs:
           }
 
       # The help window of Get-BsnHelp is driven from outside its process,
-      # through Appium (src/Bsn.Core/tests/ui/README.md): with the WinCore
-      # driver on Windows, which automates WPF through UI Automation and
-      # needs an interactive desktop, as the hosted Windows runner has; and
-      # with the Linux driver on Ubuntu, which reads and drives GTK through
-      # AT-SPI, inside a headless KWin on a virtual screen. (KWin, not a
-      # bare Mutter: measured, a Mutter leaves a new window without the
-      # keyboard, so the tests that type skip; KWin gives it the keyboard
-      # and the clipboard.) Both drivers inject real input, which reaches
-      # whichever window has the keyboard: on a runner nobody sits at it.
+      # through Appium (src/Bsn.Core/tests/ui/README.md), by two sets of
+      # tests: the cmdlet's window, in a console of its own (Pester), and
+      # the window itself, opened in the test's own process (NUnit, on
+      # Appium's client for .NET). The second runs where coverlet measures
+      # it: its report goes next to the build's, and the uploads below take
+      # it with theirs. With the WinCore driver on Windows, which automates
+      # WPF through UI Automation and needs an interactive desktop, as the
+      # hosted Windows runner has; and with the Linux driver on Ubuntu,
+      # which reads and drives GTK through AT-SPI, inside a headless KWin on
+      # a virtual screen. (KWin, not a bare Mutter: measured, a Mutter
+      # leaves a new window without the keyboard, so the tests that type
+      # skip; KWin gives it the keyboard and the clipboard.) Both drivers
+      # inject real input, which reaches whichever window has the keyboard:
+      # on a runner nobody sits at it.
       - name: Install Node.js for Appium
         if: matrix.os == 'windows-latest' || matrix.os == 'ubuntu-latest'
         uses: actions/setup-node@v7
@@ -193,7 +198,7 @@ jobs:
                   try { $ready = [bool](Invoke-RestMethod -Uri 'http://127.0.0.1:4723/status' -TimeoutSec 3).value.ready } catch { }
               }
               if (-not $ready) { throw 'The Appium server did not answer within a minute.' }
-              ./src/Bsn.Core/tests/ui/Run-UiTests.ps1 -Server 'http://127.0.0.1:4723'
+              ./src/Bsn.Core/tests/ui/Run-UiTests.ps1 -Server 'http://127.0.0.1:4723' -CoverageReport 'out/csharp-coverage.Bsn.Core.Window.xml'
               if ($LASTEXITCODE -ne 0) { $failed = "The UI tests ended with exit code $LASTEXITCODE." }
           }
           catch {
@@ -224,6 +229,10 @@ jobs:
           mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
           dbus-run-session -- bash -euo pipefail -c '
             export XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland
+            # The NUnit UI tests open the window in their own process: GTK
+            # publishes its tree to the driver only when this is in the
+            # environment they start with.
+            export GTK_A11Y=atspi
             export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
             kwin_wayland --virtual --no-lockscreen --width 1280 --height 800 --socket "$WAYLAND_DISPLAY" > "$RUNNER_TEMP/kwin.log" 2>&1 &
             kwin_pid=$!
@@ -239,7 +248,7 @@ jobs:
             if [ "$status" -ne 0 ]; then
               echo "The Appium server did not answer within a minute."
             else
-              pwsh -NoProfile -File src/Bsn.Core/tests/ui/Run-UiTests.ps1 -Server http://127.0.0.1:4723 || status=$?
+              pwsh -NoProfile -File src/Bsn.Core/tests/ui/Run-UiTests.ps1 -Server http://127.0.0.1:4723 -CoverageReport out/csharp-coverage.Bsn.Core.Window.xml || status=$?
             fi
             kill "$appium_pid" "$kwin_pid" 2>/dev/null || true
             wait 2>/dev/null || true

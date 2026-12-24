@@ -738,6 +738,75 @@ before:
     - Linux UI tests can also run on a real desktop: the Ubuntu 26.04 VM
       of the maintainer (GNOME 50 on Wayland) passed 6 of 6 with the
       screen unlocked. A locked screen gives the driver no keyboard.
+    - The NUnit UI tests (`tests/ui/csharp`, `Bsn.Core.UiTests.csproj`)
+      drive the window from outside too, on Appium's official client for
+      .NET, with the window opened in the test's OWN process by
+      `HelpWindowHost` - as the unit tests open it. So coverlet measures
+      what the driving exercises (the handlers of the page, the key
+      handler of the window, the scroll to a match), and the tests hold
+      what the driver reads against what the window says of itself
+      (`HelpWindowHost.CurrentMatch` is the seam for the match Next and
+      Previous moved to). Their Cobertura report is written by
+      `Run-UiTests.ps1 -CoverageReport` to
+      `out/csharp-coverage.Bsn.Core.Window.xml` in the UI steps of CI, and
+      the uploads of the job take it with the build's. The project is
+      under `src`, so `./build.ps1` compiles it on every runner, and under
+      `tests/ui`, so the Test task does not run it. Measured:
+      - The client is the package `Appium.WebDriver` (9.1.0, on Selenium
+        4.50) and its assembly is `Appium.Net`. `AppiumDriver` is
+        abstract, and takes capabilities, not options: a one-class
+        subclass answers for both desktop drivers, given
+        `options.ToCapabilities()` (`WindowsDriver` alone takes the
+        options). The driver's name is the `AutomationName` property; the
+        same capability given as an option is refused.
+      - A driver's own commands go through `ExecuteScript`, with the
+        element itself as the argument (`windows: setFocus`), and answer
+        a string (`windows: getClipboard`: base64). `windows:
+        getFocusedElement` is no command of the WinCore driver.
+      - An element has a `Size`, no `Rect`.
+      - Selenium's `By.Name` is not the protocol's `name` strategy: it
+        sends a CSS selector, which the Linux driver does not have
+        ("Locator Strategy 'css selector' is not supported for this
+        session"). The label `Find:` has an XPath like the other controls.
+      - Code that exists on Windows only (`#if BSN_UITESTS_WINDOWS`) must
+        be CALLED under the same `#if`: a runtime `if (OnWindows)` around
+        it does not keep the Linux build from compiling it
+        (`NativeHandle` was not defined there).
+      - On Linux a button that was clicked has the keyboard afterwards:
+        before Enter is pressed in the search box, the keyboard is put
+        back there - a click in the box, as a user does, then a walk with
+        Shift+Tab where the click did not do it.
+      - On Linux the tests need `GTK_A11Y=atspi` in the environment
+        `dotnet test` is started with; a fixture says so and is ignored
+        otherwise.
+      - `Run-UiTests.ps1` prints the counts as `NUnit UI tests: passed N,
+        failed M, skipped K, total T`, read from either shape the runner
+        prints them in: the runner of SDK 10 at normal verbosity (`Total
+        tests: 6`, `Passed: 6`, and a line for each count that is not
+        zero), or the logger (`Passed!  - Failed: 0, Passed: 6,
+        Skipped: 0, Total: 6`). A parser that knows one shape only fails
+        a perfect run.
+      - The keyboard guard is strict on both platforms now: "no element
+        has the keyboard" is no answer to type on - the keys would go to
+        whichever window is in front when they arrive. A window just
+        shown is not at once the one that has the keyboard, so the answer
+        is waited for, up to five seconds, and only a window of the
+        test's own process having it is a yes. Before that rule, one run
+        in three typed `help` into a box that never held it; the guard
+        had let it through on "no element has the keyboard", and where
+        the keys went is not known. On a desktop that was in use at the
+        moment, two rounds in three then had injected text arrive with
+        its first two characters in the other order
+        (`Get-BsnHelpn othing-...` for ` nothing-...`), after dozens of
+        clean rounds on an idle one: the wait reported the box as it was
+        instead of reading a wrong count.
+    - A round of these tests opens about ten windows and injects real
+      input. Repeated rounds belong in a headless session (the KWin of
+      WSL, with a runtime directory of its own, shows nothing on the
+      desktop of Windows) or on the runners of CI - never in the
+      background on a desktop somebody is working at. (Measured once:
+      eight rounds in the background opened the help window about eighty
+      times over the maintainer's work.)
   - The window is C#: `src/Bsn.Core/Bsn.Core.csproj`, two targets from
     one source (`net10.0-windows` into `lib/windows` on the WPF backend,
     `net10.0` into `lib/linux` on the GTK4 backend; both of
@@ -887,6 +956,35 @@ before:
         lands at its centre, below the window, on whatever lies there. A
         test gives the document the keyboard with `windows: setFocus`
         (WinCore) or with Tab (AT-SPI), and never clicks it.
+    - The Enter key on Linux. The GTK4 backend raises no `Completed` for
+      an entry: measured with GTK itself and no driver in the way (a probe
+      in the test's own process under the headless KWin) - the entry's own
+      `activate`, which a Return key in a GtkEntry emits, moved the search
+      nowhere. So Enter in the search box did nothing on Linux, from the
+      first version of the window on. Nothing could see it: the Pester UI
+      tests press Enter, then click Next and Previous, and assert only that
+      the count is unchanged, which is true whether Enter worked or did
+      nothing; the first test to ask the window which match it is on
+      (`HelpWindowHost.CurrentMatch`, the NUnit UI tests) failed on its
+      first run on Linux. Return is handled by the key controller of the
+      window now (`HelpWindowPlatform.HookEscape`, the one that handles
+      Escape): Next when the keyboard is in the search box, or in no
+      widget of the window. Measured on the way:
+      - The chain of the focus runs from the window DOWN and ends inside
+        the entry, which has a child of its own (`Entry > Text`): the
+        question is whether the entry is anywhere in the chain, not
+        whether it is the last link. (With the last link compared, the
+        fix did nothing.)
+      - The Linux driver maps the W3C keys itself: `'\uE007'` - Selenium's
+        `Keys.Enter`, and what the Pester client sends for ENTER - is the
+        keypad's Enter there (evdev 96), and `'\uE006'` is Return (28). A
+        key handler on Linux takes `KEY_KP_Enter` as well as `KEY_Return`
+        and `KEY_ISO_Enter`.
+      - Right after the window was shown in the headless KWin, no widget
+        has the keyboard (`HasFocus` false on the entry), though the
+        window is active: a Return that reaches no widget is Next too.
+      - `GTK_IM_MODULE=simple` changes nothing here (tried before the
+        cause was known).
     - Names that cost a compile each: `CreateWindow` takes
       `Microsoft.Maui.IActivationState` (the root namespace, not
       `ApplicationModel`); MAUI 10 has no timer class, a timer is what
@@ -896,9 +994,18 @@ before:
     - Building the Windows target on Linux needs
       `<EnableWindowsTargeting>true</EnableWindowsTargeting>`
       (NETSDK1100), and CI builds every csproj on every runner. No MAUI
-      workload is needed: the UI is C#, no XAML (the XAML compilers
-      belong to the workloads, which the help-site runner does not
-      have).
+      workload is needed, with or without XAML - measured in WSL on SDK
+      10.0.116 with no workload installed: a XAML page with
+      `InitializeComponent()` compiles into this assembly as the project
+      stands, because the backends bring the XAML compiler's package along
+      (`Microsoft.Maui.Controls.Build.Tasks` carries `buildTransitive`
+      targets and the source generator; the assembly that comes out holds
+      `XamlFilePathAttribute` and the page as an embedded resource). What
+      needs the workload is `<UseMaui>true</UseMaui>`, which an app needs
+      and this library does not use: with it, `dotnet build` fails with
+      NETSDK1147 ("the following workloads must be installed"). (An
+      earlier note here said XAML belonged to the workloads; that was
+      assumed, not measured, and is why the page is built in C#.)
     - MAUI 10.0.41 depends on Microsoft.Extensions.Validation 10.0.0
       (CVE-2026-136568): the project references the patched version
       directly. MAUI 10 means .NET 10, the floor of the window on
@@ -1329,6 +1436,22 @@ before:
   CodeQL does not support PowerShell - the PSScriptAnalyzer gate in
   build.ps1 (Error+Warning severity, which includes the security rules)
   is the PowerShell-side static analysis.
+- Codecov's patch check (`codecov/patch`) counts every line of the diff
+  that no coverage report lists as production code that is not covered -
+  unless it knows the file for a test by its NAME: `*.Tests.ps1` and
+  `*Tests.cs` are left out (PRs #39, #58 and #59 read 100% with hundreds
+  of test lines added). A test file named without `.Tests` on purpose -
+  the UI tests of the help window - is counted, and made the patch of #61
+  read 54% where its code read 85%; `codecov.yml` names
+  `src/*/tests/ui/**` in `ignore` for that. The bot's comment on the PR
+  says how many lines are missing and names the first ten files; its API
+  answers scripts with 403. The figure is computed here from the reports
+  of a local run with coverage: `git diff -U0 origin/main...HEAD` (the
+  new side) against Pester's JaCoCo (a `sourcefile` is named by its path
+  INSIDE the module, `Private/X.ps1`, and the package says the folder)
+  and coverlet's Cobertura (which lists only the classes that were
+  loaded: the Linux-only files are in the Linux report alone), a line
+  hit when any report says so, as Codecov joins the runners.
 - SonarCloud (`.github/workflows/SonarCloud.yml`): the project runs on
   SonarCloud **Automatic Analysis** (org `bsvn`, key `BSVN_Lmt.Commons`)
   - it indexes PowerShell files (line counts) and fully analyzes the C#

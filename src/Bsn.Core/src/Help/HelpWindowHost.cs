@@ -155,6 +155,11 @@ namespace Bsn.Core.Interop.Help
         }
 
         /// <summary>
+        /// The match the search of the window opened last is on: -1 while none is chosen (no window, no search, or none moved to yet), else its number among the matches.
+        /// </summary>
+        public static int CurrentMatch => Ask(() => HelpWindow.Latest?.PageContent.CurrentMatch) ?? -1;
+
+        /// <summary>
         /// Everything the document of the window opened last holds, selected
         /// at once: an empty string when no window is open.
         /// </summary>
