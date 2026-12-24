@@ -104,6 +104,110 @@ BeforeAll {
         return [bool](& (Get-Module -Name 'Bsn.Core') { param($text) Set-StrictMode -Version 'Latest'; Test-BsnHelpTextRightToLeft -Text $text } $Text)
     }
 
+    # The variables of the display, saved and given back exactly as they
+    # were. [System.Environment]::SetEnvironmentVariable(name, $null) does
+    # NOT remove a variable on PowerShell 7: it leaves it set to an empty
+    # string, from a literal, a variable or a hashtable value alike
+    # (measured on 7.6.5 and 7.7.1; Windows PowerShell 5.1 removes it). What
+    # removes it is [NullString]::Value, or Remove-Item on the Env: drive,
+    # on both editions. The difference is not nothing: with GDK_BACKEND set
+    # to an empty value GTK opens no display and ends the process, which is
+    # how the child process of the last Describe once came back with exit
+    # code 1 and not a word.
+    function Get-BsnTestDisplayEnvironment {
+        # The three variables with their values; $null where one is not set.
+        $values = @{}
+        foreach ($name in 'GDK_BACKEND', 'DISPLAY', 'WAYLAND_DISPLAY') { $values[$name] = [System.Environment]::GetEnvironmentVariable($name) }
+        return $values
+    }
+    function Restore-BsnTestDisplayEnvironment {
+        param($Values)
+        foreach ($name in 'GDK_BACKEND', 'DISPLAY', 'WAYLAND_DISPLAY') {
+            if ($null -eq $Values[$name]) {
+                Remove-Item -LiteralPath "Env:$name" -ErrorAction 'SilentlyContinue'
+            }
+            else {
+                [System.Environment]::SetEnvironmentVariable($name, [string]$Values[$name])
+            }
+        }
+    }
+    function Copy-BsnTestModule {
+        # A copy of this module as a package has it, in a folder of its own:
+        # no tests, no sources, no build output. The path of its manifest.
+        param([Parameter(Mandatory = $true)][string]$Destination)
+        New-Item -ItemType 'Directory' -Path $Destination -Force | Out-Null
+        Get-ChildItem -LiteralPath (Split-Path -Parent -Path $script:ManifestPath) -Force |
+            Where-Object -FilterScript { $_.Name -notin @('tests', 'src', 'obj', 'lib') } |
+            ForEach-Object -Process { Copy-Item -LiteralPath $_.FullName -Destination $Destination -Recurse -Force }
+        return (Join-Path -Path $Destination -ChildPath 'Bsn.Core.psd1')
+    }
+    function Invoke-BsnTestChild {
+        # A fresh process of the engine that runs the tests, with the
+        # modules given on its module path and the engine's own: it imports
+        # the module, asks for the state of the window, and answers what it
+        # saw. The output of the child is read, so that nothing waits on a
+        # full pipe.
+        param(
+            [Parameter(Mandatory = $true)][string]$WorkDirectory,
+            [Parameter(Mandatory = $true)][string]$RunnerName,
+            [Parameter(Mandatory = $true)][string]$ManifestPath,
+            [string[]]$ModulesOnPath = @(),
+            [string]$LoadFirst = ''
+        )
+        $runner = Join-Path -Path $WorkDirectory -ChildPath ($RunnerName + '.ps1')
+        $resultPath = Join-Path -Path $WorkDirectory -ChildPath ($RunnerName + '.json')
+        $source = @'
+param([string]$ManifestPath, [string]$ResultPath, [string]$LoadFirst)
+$result = [ordered]@{ Loaded = $false }
+try {
+    if ($LoadFirst) { Import-Module -Name $LoadFirst -ErrorAction Stop }
+    Import-Module -Name $ManifestPath -Force -ErrorAction Stop
+    $result['Loaded'] = $true
+    $state = & (Get-Module -Name 'Bsn.Core') { Get-BsnHelpWindowState }
+    $result['Usable'] = $state.Usable
+    $result['Reason'] = $state.Reason
+    # What the caller has, and what the module sees: a module imported from
+    # inside a module is that module's own, and Get-Module in the caller
+    # does not list it.
+    $inCaller = @(Get-Module -Name 'Bsn.Common')
+    $result['CommonInCaller'] = $inCaller.Count
+    $result['CallerVersion'] = if ($inCaller.Count) { ($inCaller | Sort-Object -Property Version -Descending | Select-Object -First 1).Version.ToString() } else { $null }
+    $common = & (Get-Module -Name 'Bsn.Core') { Get-Module -Name 'Bsn.Common' | Sort-Object -Property Version -Descending | Select-Object -First 1 }
+    $result['CommonSeenByModule'] = if ($common) { $common.ModuleBase } else { $null }
+    $result['CommonVersion'] = if ($common) { $common.Version.ToString() } else { $null }
+}
+catch {
+    $result['Error'] = $_.Exception.Message
+}
+[System.IO.File]::WriteAllText($ResultPath, ($result | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+'@
+        [System.IO.File]::WriteAllText($runner, $source, (New-Object System.Text.UTF8Encoding($true)))
+
+        $startInfo = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+        $startInfo.UseShellExecute = $false
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $startInfo.Environment['PSModulePath'] = (@($ModulesOnPath) + @([System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'))) -join [System.IO.Path]::PathSeparator
+        foreach ($argument in '-NoProfile', '-File', $runner, $ManifestPath, $resultPath, $LoadFirst) { $startInfo.ArgumentList.Add($argument) }
+        $process = [System.Diagnostics.Process]::Start($startInfo)
+        try {
+            $null = $process.StandardOutput.ReadToEndAsync()
+            $null = $process.StandardError.ReadToEndAsync()
+            $null = $process.WaitForExit(120000)
+        }
+        finally {
+            if (-not $process.HasExited) { $process.Kill() }
+        }
+        return (Get-Content -LiteralPath $resultPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+    }
+    function Get-BsnTestOlderCommon {
+        # The installed copies of Bsn.Common older than 0.1.2, newest first:
+        # the ones whose loader of the assemblies has no -RelativePath. None
+        # where the machine has none.
+        return @(Get-Module -ListAvailable -Name 'Bsn.Common' | Where-Object -FilterScript { $_.Path -notlike "$script:SourceDirectory*" -and $_.Version -lt [version]'0.1.2' } | Sort-Object -Property Version -Descending)
+    }
+    $script:DisplayBefore = Get-BsnTestDisplayEnvironment
+
     # Whether THIS session can show the window of this module at all: the
     # real state, asked once. Where it cannot, every test that needs a real
     # window is skipped with that reason.
@@ -198,6 +302,10 @@ AfterAll {
         }
     }
     Close-BsnTestWindows
+
+    # And the variables of the display are as this file found them, whatever
+    # a test left: the last test of the file says whether one did.
+    Restore-BsnTestDisplayEnvironment -Values $script:DisplayBefore
 }
 
 Describe 'Get-BsnHelp -ShowWindow as a parameter' {
@@ -509,12 +617,9 @@ Describe 'Get-BsnHelpWindowState' {
 
         # What a session over SSH without forwarding looks like: no Wayland
         # socket, no DISPLAY, and the X11 backend asked for.
-        $names = 'DISPLAY', 'WAYLAND_DISPLAY', 'GDK_BACKEND'
-        $saved = @{}
-        foreach ($name in $names) { $saved[$name] = [System.Environment]::GetEnvironmentVariable($name) }
+        $saved = Get-BsnTestDisplayEnvironment
         try {
-            [System.Environment]::SetEnvironmentVariable('DISPLAY', $null)
-            [System.Environment]::SetEnvironmentVariable('WAYLAND_DISPLAY', $null)
+            Remove-Item -LiteralPath 'Env:DISPLAY', 'Env:WAYLAND_DISPLAY' -ErrorAction 'SilentlyContinue'
             [System.Environment]::SetEnvironmentVariable('GDK_BACKEND', 'x11')
             Clear-BsnTestWindowState
 
@@ -524,7 +629,28 @@ Describe 'Get-BsnHelpWindowState' {
             $state.Reason | Should -BeLike '*graphical session*DISPLAY*'
         }
         finally {
-            foreach ($name in $names) { [System.Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            Restore-BsnTestDisplayEnvironment -Values $saved
+        }
+    }
+
+    It 'says no on Linux, and why, when GDK_BACKEND is set to an empty value' {
+        if (-not ($script:Core -and $script:OnLinux)) { Set-ItResult -Skipped -Because 'GTK ends a process that cannot open a display: this is looked at before anything of GTK starts, on Linux.' }
+        $current = Get-BsnTestWindowState
+        if ([string]$current.Reason -like '*GTK 4 was not found*') { Set-ItResult -Skipped -Because 'GTK 4 is not installed here.' }
+
+        # Set, and empty: what [System.Environment]::SetEnvironmentVariable('GDK_BACKEND', $null) leaves behind on PowerShell 7. GTK allows no backend then and ends the process that starts it, a session at hand or not (measured: exit code 1, and not a word written). So the module refuses first.
+        $saved = Get-BsnTestDisplayEnvironment
+        try {
+            [System.Environment]::SetEnvironmentVariable('GDK_BACKEND', '')
+            Clear-BsnTestWindowState
+
+            $state = Get-BsnTestWindowState
+
+            $state.Usable | Should -BeFalse
+            $state.Reason | Should -BeLike '*GDK_BACKEND is set to an empty value*Remove-Item Env:GDK_BACKEND*import Bsn.Core again*' -Because 'the session may well have a display: the variable is what is wrong, and the reason says what to do about it'
+        }
+        finally {
+            Restore-BsnTestDisplayEnvironment -Values $saved
         }
     }
 }
@@ -615,6 +741,83 @@ Describe 'The help windows and the module' {
     }
 }
 
+Describe 'The assembly of the window and the module' {
+    It 'declares no RequiredModules: Bsn.Common is the window''s need alone, and the module has to import without it' {
+        # A requirement in the manifest is a condition of importing at all,
+        # and PowerShell does not find a required module that merely sits
+        # next to the importing one: with one, Bsn.Core no longer imported
+        # in a session that has no Bsn.Common 0.1.2 on its module path, a
+        # restricted session importing a trusted copy included (measured,
+        # on Windows PowerShell 5.1: "The required module 'Bsn.Common' is
+        # not loaded"). Get-BsnHelpCommonModule looks for it instead.
+        $manifest = Import-PowerShellDataFile -Path $script:ManifestPath
+        $manifest.ContainsKey('RequiredModules') | Should -BeFalse -Because 'Get-BsnHelp alone needs no Bsn.Common, and the module must import wherever it did'
+    }
+
+    It 'loads the Bsn.Common next to the module, as the module''s own, where none is loaded' {
+        if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+
+        # A fresh session with no Bsn.Common loaded, importing this module by
+        # the path of its manifest, as a development checkout or a trusted
+        # folder has it: Bsn.Common is the folder next to it. (The per-user
+        # module folder of PowerShell is on the module path of every
+        # session, so a machine with a gallery copy has that one at hand
+        # too: hence "the copy next to the module", not "none on the path".)
+        $outcome = Invoke-BsnTestChild -WorkDirectory $TestDrive -RunnerName 'sibling-common' -ManifestPath $script:ManifestPath
+
+        $outcome.Error | Should -BeNullOrEmpty -Because $(if ($outcome.Loaded) { $outcome.Reason } else { $outcome.Error })
+        $outcome.Loaded | Should -BeTrue
+        $outcome.CommonSeenByModule | Should -Be (Join-Path -Path $script:SourceDirectory -ChildPath 'Bsn.Common') -Because 'the copy next to the module is the one at hand, not whatever a module path has'
+        $outcome.CommonVersion | Should -Be (Get-Module -Name 'Bsn.Common').Version.ToString()
+        $outcome.CommonInCaller | Should -Be 0 -Because 'a module imported from inside a module is that module''s own: the session of the caller is not given it'
+        $outcome.Reason | Should -Not -BeLike '*Bsn.Common*' -Because 'nothing of Bsn.Common is what is wrong, whatever else the session lacks'
+    }
+
+    It 'uses the copy next to the module where the Bsn.Common of the session is older, and leaves that one alone' {
+        if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+        # An installed Bsn.Common older than 0.1.2. A machine without one skips.
+        $older = @(Get-BsnTestOlderCommon)
+        if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.2 on this machine: the case needs one.' }
+
+        # A session that has an older Bsn.Common loaded, as one gets from a
+        # gallery module that needs it, and this module by the path of its
+        # manifest: the newer copy is the folder next to it.
+        $outcome = Invoke-BsnTestChild -WorkDirectory $TestDrive -RunnerName 'older-loaded' -ManifestPath $script:ManifestPath -LoadFirst $older[0].Path
+
+        $outcome.Error | Should -BeNullOrEmpty -Because $(if ($outcome.Loaded) { $outcome.Reason } else { $outcome.Error })
+        $outcome.Loaded | Should -BeTrue
+        $outcome.CommonVersion | Should -Be (Get-Module -Name 'Bsn.Common').Version.ToString() -Because 'the newer copy next to the module is the one the window loads through'
+        $outcome.CommonInCaller | Should -Be 1 -Because 'the copy the session loaded is the one the caller still has, and nothing was added to it'
+        $outcome.CallerVersion | Should -Be $older[0].Version.ToString()
+        $outcome.Reason | Should -Not -BeLike '*Bsn.Common*' -Because 'a Bsn.Common that is new enough is at hand, whatever else the session lacks'
+    }
+
+    It 'imports where only an older Bsn.Common is at hand, and the window says that it needs a newer one' {
+        if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+        # An installed Bsn.Common older than 0.1.2, whose loader of the
+        # assemblies has no -RelativePath. A machine without one skips.
+        $older = @(Get-BsnTestOlderCommon)
+        if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.2 on this machine: the case needs one.' }
+
+        # A copy of this module with no Bsn.Common next to it, as the
+        # gallery installs it, and a fresh session in which only that older
+        # copy is to be found.
+        $work = Join-Path -Path $TestDrive -ChildPath 'older'
+        $manifestPath = Copy-BsnTestModule -Destination (Join-Path -Path $work -ChildPath 'alone/Bsn.Core')
+        $outcome = Invoke-BsnTestChild -WorkDirectory $work -RunnerName 'older-common' -ManifestPath $manifestPath -ModulesOnPath @($older | ForEach-Object -Process { Split-Path -Parent -Path $_.Path })
+
+        # The module imports - Get-BsnHelp alone does not need Bsn.Common -
+        # and the window says what it needs, naming the copy at hand: the
+        # session never gets as far as failing on a parameter of a loader.
+        $outcome.Error | Should -BeNullOrEmpty -Because 'the module imports without a Bsn.Common that is new enough'
+        $outcome.Loaded | Should -BeTrue
+        $outcome.CommonInCaller | Should -Be 0 -Because 'nothing was added to the session of the caller'
+        $outcome.CommonSeenByModule | Should -Be $older[0].ModuleBase -Because 'the older copy of the module path is what the module loaded, as its own'
+        $outcome.Usable | Should -BeFalse
+        $outcome.Reason | Should -BeLike '*needs Bsn.Common 0.1.2 or newer*is version 0.1.*Update-Module Bsn.Common*import Bsn.Core again*' -Because $(if ($outcome.Loaded) { $outcome.Reason } else { $outcome.Error })
+    }
+}
+
 Describe 'The help window of Get-BsnHelp, end to end' {
     It 'opens for Persian help, shows it, searches in it, and goes when it is closed' {
         if (-not ($script:CanShow -and $script:OnWindows)) { Set-ItResult -Skipped -Because $(if (-not $script:OnWindows) { 'the real window is looked at through UI Automation, which exists on Windows only.' } else { $script:CannotShow }) }
@@ -636,10 +839,22 @@ Describe 'The help window of Get-BsnHelp, end to end' {
             [regex]::Matches($text, '[\u0600-\u06FF]').Count | Should -BeGreaterThan 100 -Because 'the window shows the Persian topic'
             $text | Should -BeLike '*about_Bsn.Core*' -Because 'and the name of the topic, which is English'
 
+            # The document is selectable text: UI Automation reads it as a
+            # document, and everything selected at once is the help.
+            $document = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'HelpDocument'))
+            $document | Should -Not -BeNullOrEmpty -Because 'the document of the window is a flow document, which can be selected from'
+            $automationText = [string]$document.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)
+            [regex]::Matches($automationText, '[\u0600-\u06FF]').Count | Should -BeGreaterThan 100 -Because 'the text is there to be selected'
+            ([string]$type::SelectAllText() -replace "`r`n", "`n").TrimEnd("`n") | Should -Be ([string]$type::GetText() -replace "`r`n", "`n") -Because 'everything selected at once is the text of the help, line for line'
+
             $count = [string]$type::Search('Get-BsnHelp')
             $count | Should -Match '^\d+ match\(es\)$' -Because 'the window says how many matches a search has'
             [int]([regex]::Match($count, '^\d+').Value) | Should -BeGreaterThan 0
+            # And marks exactly them: every mark is the search, as it is written.
+            @($type::GetMarks()).Count | Should -Be ([int]([regex]::Match($count, '^\d+').Value))
+            @($type::GetMarks() | Where-Object -FilterScript { $_ -ine 'Get-BsnHelp' }).Count | Should -Be 0
             [string]$type::Search('nothing-of-this-at-all') | Should -Be '0 match(es)'
+            @($type::GetMarks()).Count | Should -Be 0
         }
         finally {
             Close-BsnTestWindow -Window $window
@@ -695,7 +910,7 @@ exit 7
             $errors = $process.StandardError.ReadToEndAsync()
             $null = $process.WaitForExit(60000)
             $process.HasExited | Should -BeTrue -Because 'a console that ends closes the window with it: the process does not stay for the window'
-            $process.ExitCode | Should -Be 7
+            $process.ExitCode | Should -Be 7 -Because "the child's stderr: [$($errors.Result)] stdout: [$($output.Result)]"
         }
         finally {
             if (-not $process.HasExited) { $process.Kill() }
@@ -770,5 +985,17 @@ exit 0
         $outcome.Usable | Should -BeFalse
         $outcome.Reason | Should -BeLike '*Windows PowerShell 5.1*'
         $outcome.AssemblyLoaded | Should -BeFalse -Because 'the assembly needs .NET 10, and is not even tried there'
+    }
+}
+
+Describe 'The session after this file' {
+    It 'has the variables of the display as this file found them: set where they were set, and not set where they were not' {
+        $after = Get-BsnTestDisplayEnvironment
+        foreach ($name in 'GDK_BACKEND', 'DISPLAY', 'WAYLAND_DISPLAY') {
+            $before = $script:DisplayBefore[$name]
+            $now = $after[$name]
+            $same = if ($null -eq $before) { $null -eq $now } else { [string]$now -ceq [string]$before }
+            $same | Should -BeTrue -Because ('{0} was [{1}] and is [{2}]: a variable set to an empty value is not one that is not set. With GDK_BACKEND set to an empty value, every process that starts GTK ends with exit code 1, the child processes of these tests included.' -f $name, $before, $now)
+        }
     }
 }

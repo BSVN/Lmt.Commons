@@ -10,7 +10,6 @@ using Microsoft.Maui.Controls.Hosting.WPF;
 using Microsoft.Maui.Hosting;
 using Microsoft.Maui.Platforms.Windows.WPF;
 using Wpf = System.Windows;
-
 namespace Bsn.Core.Interop.Help
 {
     /// <summary>
@@ -111,6 +110,9 @@ namespace Bsn.Core.Interop.Help
         {
             return MauiApp.CreateBuilder()
                 .UseMauiAppWPF<HelpWindowApplication>()
+                // The document of the help window is a custom view: its
+                // handler is registered here, after the backend's own.
+                .ConfigureMauiHandlers(handlers => handlers.AddHandler<HelpDocumentView, HelpDocumentHandler>())
                 .Build();
         }
 

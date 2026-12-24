@@ -185,6 +185,25 @@ before:
   `$env:OS` fallback for old Windows PowerShell. Do not duplicate it in
   consumer modules; module loaders prefer the repo sibling during development
   and fall back to the gallery copy.
+  Bsn.Core is the one module that declares no RequiredModules, on purpose:
+  only its help window needs Bsn.Common, Get-BsnHelp alone does not, and a
+  requirement in a manifest is a condition of importing at all. PowerShell
+  does not find a required module that merely sits next to the importing
+  one (measured: Windows PowerShell 5.1 in a restricted session, importing
+  Bsn.Core by the path of its manifest: "The required module 'Bsn.Common'
+  is not loaded"), so with one the module no longer imported where no
+  Bsn.Common 0.1.2 is on the module path, and it must
+  (Get-BsnHelp.LanguageMode.Tests.ps1). `Get-BsnHelpCommonModule` looks
+  for it when the window is asked for, and answers the newest at hand
+  whose loader takes `-RelativePath`: loaded, else next to the module,
+  else on the module path; too old or missing is the window's reason, as
+  a missing display is. A module imported from inside a module is that
+  module's own, on both editions (measured with a module of the lab's
+  own): the caller's `Get-Module` does not list it, `Get-Module -All`
+  shows it as nested, and its commands are not the caller's - so that
+  lookup leaves the session as it found it, an older copy loaded in it
+  included. The rule: the dependency of an optional feature is looked for
+  where the feature is asked for, never written into the manifest.
 - PowerShell keyword types (`enum`/`class`) have empirically verified rules
   in this repo (bisected on PS 5.1 and PS 7 - see CHANGELOG):
   - Define the type in the same compilation unit (file) as code that uses
@@ -576,16 +595,19 @@ before:
     is not indented, code is the metadata of a parameter and the prompt
     line of an example, `PS > command` on PowerShell 7 and
     `PS C:\>command` on Windows PowerShell 5.1; consecutive right-to-left
-    text lines are joined into one paragraph). A search tints the lines
-    with its matches and moves from line to line; the match itself is
-    not marked inside the line (see the backends below).
+    text lines are joined into one paragraph). The text can be selected
+    and copied, and a search marks exactly its matches in the text and
+    moves from one to the next (the document is a `HelpDocumentView`, a
+    custom view: see the backends below).
   - The window is C#: `src/Bsn.Core/Bsn.Core.csproj`, two targets from
     one source (`net10.0-windows` into `lib/windows` on the WPF backend,
     `net10.0` into `lib/linux` on the GTK4 backend; both of
     dotnet/maui-labs, experimental: every published version is a
     `0.1.0-preview`). The module loads the folder of the running OS
-    through `Import-BsnInteropAssembly -RelativePath`, lazily, with the
-    first `-ShowWindow`. Rules, each measured (pwsh 7.7.1 on Windows,
+    through `Import-BsnInteropAssembly -RelativePath` of Bsn.Common,
+    lazily, with the first `-ShowWindow` (Get-BsnHelpCommonModule answers
+    the Bsn.Common at hand; Bsn.Core requires none in its manifest: see
+    the shared helpers above). Rules, each measured (pwsh 7.7.1 on Windows,
     pwsh 7.6.5 in WSL on Ubuntu 26.04 with GTK 4.22):
     - MAUI can be hosted inside pwsh: one application on a thread of
       its own (an STA thread on Windows), started by the first window.
@@ -595,6 +617,11 @@ before:
       process ends with its console and keeps its exit code with a
       window open (the thread is a background thread; no script block
       runs there).
+    - The pointer is the system's: the backends hook no window messages
+      and hide no cursor, and the pointer shows over the window as over
+      any other (seen on the screen). A reading of `GetCursorInfo` is no
+      instrument for it while the pointer is in its hidden-while-typing
+      state: it answers "not showing" over every window then.
     - The application outlives its last window ON PURPOSE, because the
       platform allows one per process: `ShutdownMode.OnExplicitShutdown`
       on WPF; one `Hold()` on the GTK application, without which
@@ -605,6 +632,18 @@ before:
       nothing of GTK is started before a display is known to be
       reachable from the environment alone (`LinuxDisplay`: the Wayland
       socket under `$XDG_RUNTIME_DIR`, or the X11 socket of `DISPLAY`).
+    - The same end, as silent, comes of `GDK_BACKEND` SET to an empty
+      value (measured on GTK 4.22, with a Wayland socket and a DISPLAY at
+      hand): empty, blank or commas only - exit code 1 and not a word,
+      where `x11,` and `wayland,x11` are fine. GTK does not fall back to
+      its defaults then; "not set" and "set to nothing" are different
+      sessions to it. `LinuxDisplay` (`src/Help/LinuxDisplay.cs`, compiled
+      for both targets and unit tested on every system: it reads the
+      environment and two sockets, no GTK) refuses such a session, with
+      the whole reason - which says to import Bsn.Core again, because the
+      module looks at the session once per import
+      (`Get-BsnHelpWindowState`); the reason about a missing display says
+      so too.
     - The application id on the session bus is one per process and a
       valid D-Bus name: no element of it may begin with a digit (GTK
       rejects "io.bsn.bsn-core.1234" and creates no application).
@@ -613,6 +652,17 @@ before:
       on Unix (measured on .NET 10: `getenv` answers "unset" after
       both; a child process does get it). Native libraries read
       `getenv`: call libc `setenv` (the assembly does, for GDK_DISABLE).
+      Each reaches one side only (measured): a variable set with libc
+      `setenv` is in the parent's `getenv` and in NO child, and one set
+      the .NET way is in every child and not in the parent's `getenv`.
+    - Taking a variable AWAY is `Remove-Item Env:name` (or
+      `[NullString]::Value`), never `$null` (measured on PowerShell
+      7.7.1 and 7.6.5): `[Environment]::SetEnvironmentVariable(name,
+      $null)` leaves the variable SET to an empty string - a literal, a
+      variable and a hashtable value alike - where Windows PowerShell
+      5.1 removes it (an empty value deletes there, and 5.1 does not run
+      on Unix). In C# a null is a real one. An empty `GDK_BACKEND` is
+      the case where the difference ends a process (the bullet above).
     - The console is the user's: GTK's layout warnings and Mesa's
       complaints went to stderr in WSL. They go to the trace now (a GLib
       writer function for GTK 4's structured logging - its messages
@@ -624,8 +674,42 @@ before:
       text (the spans came out larger than the text and the lines
       overlapped, with or without a font on every span), and a
       `Label`'s background is not drawn (only Border, BoxView, Button,
-      Entry, Picker and SearchBar map one). Hence plain `Text` per line,
-      and a `Border` around each line for the tint.
+      Entry, Picker and SearchBar map one). Neither backend has text
+      that can be selected: a `Label` is a TextBlock or a Gtk.Label, an
+      `Editor` a plain TextBox on WPF (a Gtk.TextView on Linux), and
+      MAUI 10 has no selectable label at all. So the document is a
+      custom view with a handler per platform
+      (`HelpDocumentView`, `HelpDocumentHandler.*.cs`): a WPF
+      `FlowDocumentScrollViewer` with a flow document on Windows - the
+      control the first window had: selection, a direction per
+      paragraph, a background behind each match - and a `Gtk.TextView`
+      with tags on Linux, where a `Gtk.TextTag` carries a direction, a
+      justification, a weight, a family and a background. How it is
+      done, each measured:
+      - the handler derives from the backend's base, which is
+        `Microsoft.Maui.Handlers.WPFViewHandler<IVirtual, TPlatform>`
+        (namespace `Microsoft.Maui.Handlers`, not the backends' own) and
+        `...Linux.Gtk4.Handlers.GtkViewHandler<IVirtual, TPlatform>`;
+        it overrides `CreatePlatformView()`, holds a `PropertyMapper`
+        over `ViewHandler.ViewMapper` keyed by `nameof(...)` of the
+        interface's properties, and is registered in
+        `builder.ConfigureMauiHandlers(h => h.AddHandler<...>())` after
+        the backend's own registration. The mapper runs for the initial
+        values too, so it is where the document is first made.
+      - the virtual view is a `View` that implements an interface with
+        the properties (`IHelpDocumentView`: Lines, Search,
+        CurrentMatch), each a `BindableProperty`.
+      - WPF and MAUI both have a `Thickness`, a `FlowDirection` and a
+        `ScrollBarVisibility`: alias WPF's in that file.
+        `FlowDocumentScrollViewer` has neither `IsReadOnly` nor
+        `SelectAll()`: it never edits, and it selects through
+        `Selection.Select(start, end)`; `Run.Background` marks a match,
+        and `Run.BringIntoView()` brings it into view.
+      - GirCore hands text positions out as `out var` (`GetEndIter(out
+        var end)`); a tag goes on the buffer's table
+        (`buffer.TagTable.Add(tag)`); its offsets count characters, so
+        a match's range is read from the buffer around the insert, not
+        counted from the string.
     - Names that cost a compile each: `CreateWindow` takes
       `Microsoft.Maui.IActivationState` (the root namespace, not
       `ApplicationModel`); MAUI 10 has no timer class, a timer is what
@@ -875,6 +959,16 @@ before:
   `AfterEach`: for a later test, `-UICulture` for that culture then
   equals the culture of the session, and the lookup takes the path of the
   session's own culture, silently.
+- A test that takes an environment variable away puts it back exactly:
+  absent where it was absent. `[Environment]::SetEnvironmentVariable(
+  $name, $null)` does not on PowerShell 7 - it leaves an empty value
+  (under "Get-BsnHelp -ShowWindow" above) - and the test process keeps
+  it: every child it starts inherits it. That is how the child of
+  "closes with the console that ends with it open" came back with exit
+  code 1 and not a word, after the test of the window without a
+  display: GTK had been left `GDK_BACKEND=""`. The window's Pester file
+  restores its three variables exactly, and its last test holds the
+  file to that (a failure in `AfterAll` only fails the container).
 - `@(...)` flattens an array by one level: `@([string[]]@('a','b'))` is
   two strings, where one row is `, ([string[]]@('a','b'))`. And
   `& $module { ... } $a, $b.c` passes ONE array, not two arguments: a

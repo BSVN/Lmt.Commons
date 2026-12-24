@@ -97,13 +97,26 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   every help: it needs PowerShell 7.6 or later, GTK 4.12 or newer and a
   display, and over SSH without one `Get-BsnHelp` says so instead of
   failing, because GTK ends the whole process when it cannot open a
-  display. On macOS `Get-BsnHelp` opens no window, by choice. The window
-  has a box to search in that tints the lines with its matches and moves
-  from one to the next; it closes with the Escape key and with the console
+  display. The same end comes of `GDK_BACKEND` set to an empty value,
+  which `[Environment]::SetEnvironmentVariable('GDK_BACKEND', $null)`
+  leaves behind on PowerShell 7 (it sets the variable to an empty
+  string instead of removing it): there, too, `Get-BsnHelp` says so. On
+  macOS `Get-BsnHelp` opens no window, by choice. The window has a box
+  to search in that marks exactly its matches in the text and
+  moves from one to the next; its text can be selected and copied. It
+  closes with the Escape key and with the console
   that opened it, and the command returns once it is up. It is a .NET MAUI
   window in C# (`src/Bsn.Core/Bsn.Core.csproj`, on the WPF and the GTK4
   desktop backend of dotnet/maui-labs), on one thread of its own per
-  process. In a restricted language mode `Get-BsnHelp` leaves the window
+  process. The window is loaded through Bsn.Common 0.1.2, the version
+  whose loader takes a path relative to the module root. Bsn.Core does
+  not require it in its manifest, as the other modules do: only the
+  window needs it, and a requirement there is a condition of importing at
+  all. The window looks for it when it is asked for - loaded, else next
+  to the module, else on the module path - and says so when the one at
+  hand is older or missing; `Get-BsnHelp` without the window needs none.
+  In a restricted
+  language mode `Get-BsnHelp` leaves the window
   to `Get-Help` on Windows and refuses it on Linux. The request to lay
   out the window of `Get-Help` right to left in the engine itself is
   tracked in

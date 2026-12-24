@@ -12,9 +12,13 @@ LONG DESCRIPTION
       (Windows, Linux, macOS, Unknown) using the native .NET platform
       detection API.
 
-    Modules in this repository declare Bsn.Common in RequiredModules and
-    import it in their module loader. It is published to the PowerShell
-    Gallery so dependencies resolve for end users.
+    Modules in this repository that need Bsn.Common declare it in
+    RequiredModules and import it in their module loader. Bsn.Core is the
+    exception: only its help window (Get-BsnHelp -ShowWindow) needs it, so
+    the module does not require it and imports without it. The window
+    looks for a Bsn.Common 0.1.2 or newer when it is asked for, and says
+    so when there is none. It is published to the PowerShell Gallery so
+    dependencies resolve for end users.
 
     The enum is a native PowerShell enum defined in Bsn.Common.psm1.
     Code in other modules can use bare [BsnOperatingSystem] literals in

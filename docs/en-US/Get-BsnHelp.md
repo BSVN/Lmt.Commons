@@ -131,8 +131,9 @@ opens a window of its own instead, laid out line by line:
 - a line with Persian text starts at the right and wraps there;
 - a section header, the syntax, an example and every line of English only
   start at the left;
-- the window itself stays as it is, with a box to search in that tints the
-  lines with its matches and moves from one to the next.
+- the window itself stays as it is, with a box to search in that marks
+  exactly its matches in the text and moves from one to the next. The
+  text can be selected and copied.
 
 The help decides, not the culture you asked for: asked for `fa-IR`, a
 command without Persian help falls back to English, and English help gets

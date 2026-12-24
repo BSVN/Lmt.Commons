@@ -85,6 +85,21 @@ namespace Bsn.Core.Tests
             Assert.That(HelpWindowHost.Search("nothing-of-this"), Is.EqualTo("0 match(es)"));
             Assert.That(HelpWindowHost.Search(string.Empty), Is.Empty, "without a search the window says nothing");
 
+            // The search marks exactly its matches in the text - the
+            // occurrences as they are written - and nothing else.
+            Assert.That(HelpWindowHost.GetMarks(), Is.Empty);
+            Assert.That(HelpWindowHost.Search("test"), Is.EqualTo("2 match(es)"));
+            Assert.That(HelpWindowHost.GetMarks(), Is.EqualTo(new[] { "Test", "test" }), "the 'Test' of Get-BsnTest and the 'test' of the description");
+            Assert.That(HelpWindowHost.Search("help"), Is.EqualTo("1 match(es)"));
+            Assert.That(HelpWindowHost.GetMarks(), Is.EqualTo(new[] { "help" }));
+
+            // The text can be selected: everything selected at once is the
+            // text of the help, paragraph by paragraph.
+            var selected = HelpWindowHost.SelectAllText().Replace("\r\n", "\n").TrimEnd('\n');
+            Assert.That(selected.Split('\n'),
+                Is.EqualTo(new[] { "NAME", "    Get-BsnTest", "SYNOPSIS", PersianLine, "    Shows test help.", "    Required?                    false" }),
+                "selected at once, with the search of help still marking its match");
+
             Assert.That(HelpWindowHost.Show("second window", "Second Help"), Is.True, () => HelpWindowHost.Failure ?? string.Empty);
             Assert.That(HelpWindowHost.OpenCount, Is.EqualTo(before + 2));
 

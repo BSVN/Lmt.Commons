@@ -84,6 +84,11 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
 - **A test leaves the session as it found it, its UI culture included.**
   A test that switches the culture of the session switches it back
   (`AfterEach`), and a function it defined for the session is removed.
+  An environment variable that was not set is removed again, not set to
+  an empty value: on PowerShell 7,
+  `[Environment]::SetEnvironmentVariable($name, $null)` leaves it set to
+  an empty string, and every child process the tests start inherits
+  that (see [AGENTS.md](AGENTS.md)).
 - **A mock has the parameters of the command it replaces.** To intercept
   a native cmdlet that the module calls by its qualified name, also with
   a parameter your platform's cmdlet does not have, the test defines a
@@ -173,6 +178,15 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
   NuGet rules in [AGENTS.md](AGENTS.md) before adding or bumping one, and
   list bundled assemblies in the module's `THIRD-PARTY-NOTICES.txt`.
 - Shared helpers belong in `src/Bsn.Common`, not duplicated in consumers.
+  A module that needs it declares it in `RequiredModules` and imports it
+  in its loader, the copy next to the module first. The dependency of an
+  **optional** feature is looked for where the feature is asked for
+  instead, never written into the manifest: a requirement there is a
+  condition of importing at all, and PowerShell does not find a required
+  module that merely sits next to the importing one. `Bsn.Core` is the
+  example: only its help window needs `Bsn.Common`
+  (`Get-BsnHelpCommonModule`), so `Get-BsnHelp` imports without it (see
+  [AGENTS.md](AGENTS.md)).
 - **The default playback stays raw**: `Show-InteractiveTranscript`
   without `-Player`/`-Progress` is a byte-for-byte replay of the
   recorded output with nothing else written to the console (issue #19);

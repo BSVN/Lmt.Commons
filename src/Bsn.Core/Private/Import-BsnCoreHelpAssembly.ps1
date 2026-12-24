@@ -33,9 +33,10 @@ function Import-BsnCoreHelpAssembly {
         return
     }
 
-    # The newest Bsn.Common that is loaded (see Bsn.Host.psm1, which loads
-    # its interop assembly the same way).
-    $commonModule = Get-Module -Name 'Bsn.Common' | Sort-Object -Property Version -Descending | Select-Object -First 1
+    # The Bsn.Common to load through (Get-BsnHelpCommonModule): the newest
+    # that is loaded, else the one next to this module, else the one on the
+    # module path - 0.1.2 or newer, or it says why.
+    $commonModule = Get-BsnHelpCommonModule
     $relativePath = Join-Path -Path 'lib' -ChildPath (Join-Path -Path $Folder -ChildPath 'Bsn.Core.dll')
     & $commonModule {
         param($root, $name, $relative)

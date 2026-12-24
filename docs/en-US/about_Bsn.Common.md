@@ -14,9 +14,13 @@ are implemented exactly once. It currently provides:
   `Unknown`) using the native .NET platform detection API.
 
 Modules in the [BSVN/Lmt.Commons](https://github.com/BSVN/Lmt.Commons)
-repository declare `Bsn.Common` in `RequiredModules` and import it in
-their module loader. It is published to the PowerShell Gallery so the
-dependency resolves for end users:
+repository that need `Bsn.Common` declare it in `RequiredModules` and
+import it in their module loader. `Bsn.Core` is the exception: only its
+help window (`Get-BsnHelp -ShowWindow`) needs it, so the module does not
+require it and imports without it - the window looks for a `Bsn.Common`
+0.1.2 or newer when it is asked for, and says so when there is none. It
+is published to the PowerShell Gallery so the dependency resolves for
+end users:
 
 ```powershell
 Install-Module -Name Bsn.Common

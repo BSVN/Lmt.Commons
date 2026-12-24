@@ -5,10 +5,12 @@
 //
 // - GTK ends the WHOLE PROCESS when it cannot open a display: "Failed to
 //   open display", exit code 1 - with the X11 backend and no DISPLAY, with
-//   a display that does not exist, and with a Wayland socket that does not
-//   exist. Inside pwsh that is the session's shell. So the application is
-//   started only when a display is known to be reachable, from the
-//   environment alone (LinuxDisplay): nothing of GTK is touched before.
+//   a display that does not exist, with a Wayland socket that does not
+//   exist, and with GDK_BACKEND set to an empty value. Inside pwsh that is
+//   the session's shell. So the application is started only when a display
+//   is known to be reachable, from the environment alone (LinuxDisplay, in
+//   a file of its own that both targets compile): nothing of GTK is
+//   touched before.
 // - With WAYLAND_DISPLAY unset, GDK still finds the compositor: its Wayland
 //   backend takes the socket name "wayland-0" by default.
 // - Without a hold, Run() returns when the last window closes, and the
@@ -22,8 +24,6 @@
 #pragma warning disable CA1416
 
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Maui.Hosting;
@@ -147,9 +147,9 @@ namespace Bsn.Core.Interop.Help
                 return new Availability(false, "GTK " + major + "." + minor + " was found; the help window of this module needs GTK 4.12 or newer.");
             }
 
-            if (!LinuxDisplay.IsReachable(out var detail))
+            if (!LinuxDisplay.IsReachable(out var reason))
             {
-                return new Availability(false, "A help window needs a graphical session, and none was found (" + detail + "). Over SSH, forward the session (ssh -X), or set WAYLAND_DISPLAY or DISPLAY.");
+                return new Availability(false, reason);
             }
 
             return new Availability(true, string.Empty);
@@ -319,6 +319,9 @@ namespace Bsn.Core.Interop.Help
         {
             return MauiApp.CreateBuilder()
                 .UseMauiAppLinuxGtk4<HelpWindowApplication>()
+                // The document of the help window is a custom view: its
+                // handler is registered here, after the backend's own.
+                .ConfigureMauiHandlers(handlers => handlers.AddHandler<HelpDocumentView, HelpDocumentHandler>())
                 .ConfigureLifecycleEvents(events => events.AddGtk(gtk =>
                 {
                     gtk.OnApplicationActivated(application =>
@@ -342,155 +345,6 @@ namespace Bsn.Core.Interop.Help
         // (GTK rejects "io.bsn.bsn-core.1234" and creates no application):
         // hence the letter before the number.
         protected override string ApplicationId => "io.bsn.bsn-core.p" + Environment.ProcessId;
-    }
-
-    /// <summary>
-    /// Whether a display is reachable, from the environment alone: what GDK
-    /// would try, looked at without GDK. With GDK_BACKEND set, the backends
-    /// it names, in its order; else the defaults of GDK, Wayland first.
-    /// </summary>
-    internal static class LinuxDisplay
-    {
-        private static readonly string[] Defaults = { "wayland", "x11" };
-
-        public static bool IsReachable(out string detail)
-        {
-            var findings = new List<string>();
-            foreach (var backend in Backends())
-            {
-                switch (backend)
-                {
-                    case "wayland" when Wayland(findings, out var wayland):
-                        detail = wayland;
-                        return true;
-                    case "x11" when X11(findings, out var x11):
-                        detail = x11;
-                        return true;
-                    case "wayland":
-                    case "x11":
-                        break;
-                    default:
-                        findings.Add("the GDK backend '" + backend + "' is not one this module can check");
-                        break;
-                }
-            }
-
-            detail = string.Join("; ", findings);
-            return false;
-        }
-
-        private static IEnumerable<string> Backends()
-        {
-            var setting = Environment.GetEnvironmentVariable("GDK_BACKEND");
-            if (string.IsNullOrWhiteSpace(setting))
-            {
-                return Defaults;
-            }
-
-            var names = new List<string>();
-            foreach (var name in setting.Split(','))
-            {
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    names.Add(name.Trim().ToLowerInvariant());
-                }
-            }
-
-            return names.Count == 0 ? Defaults : names;
-        }
-
-        // The socket of the compositor: $WAYLAND_DISPLAY under
-        // $XDG_RUNTIME_DIR, with the defaults GDK applies when they are
-        // unset ("wayland-0", and the runtime directory of the user).
-        private static bool Wayland(List<string> findings, out string detail)
-        {
-            detail = string.Empty;
-            var directory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                directory = "/run/user/" + getuid();
-            }
-
-            var name = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                name = "wayland-0";
-            }
-
-            var path = Path.IsPathRooted(name) ? name : Path.Combine(directory, name);
-            if (File.Exists(path))
-            {
-                detail = "Wayland, " + path;
-                return true;
-            }
-
-            findings.Add("the Wayland socket " + path + " was not found");
-            return false;
-        }
-
-        // The X server: DISPLAY names a socket of the machine ([/path] :N or
-        // unix:N, under /tmp/.X11-unix or $XDG_RUNTIME_DIR/.X11-unix), or a
-        // server over the network (host:N), which cannot be looked at from
-        // here and counts as reachable.
-        private static bool X11(List<string> findings, out string detail)
-        {
-            detail = string.Empty;
-            var display = Environment.GetEnvironmentVariable("DISPLAY");
-            if (string.IsNullOrWhiteSpace(display))
-            {
-                findings.Add("DISPLAY is not set");
-                return false;
-            }
-
-            var colon = display.LastIndexOf(':');
-            if (colon < 0)
-            {
-                detail = "X11, " + display;
-                return true;
-            }
-
-            var host = display.Substring(0, colon);
-            if (host.Length > 0 && host != "unix")
-            {
-                detail = "X11, " + display + ", over the network";
-                return true;
-            }
-
-            var number = display.Substring(colon + 1);
-            var dot = number.IndexOf('.');
-            if (dot >= 0)
-            {
-                number = number.Substring(0, dot);
-            }
-
-            if (!int.TryParse(number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index))
-            {
-                detail = "X11, " + display;
-                return true;
-            }
-
-            var runtimeDirectory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-            if (string.IsNullOrWhiteSpace(runtimeDirectory))
-            {
-                runtimeDirectory = "/run/user/" + getuid();
-            }
-
-            foreach (var root in new[] { runtimeDirectory, "/tmp" })
-            {
-                var path = Path.Combine(root, ".X11-unix", "X" + index);
-                if (File.Exists(path))
-                {
-                    detail = "X11, " + path;
-                    return true;
-                }
-            }
-
-            findings.Add("the X11 socket of display " + display + " was not found");
-            return false;
-        }
-
-        [DllImport("libc")]
-        private static extern uint getuid();
     }
 }
 

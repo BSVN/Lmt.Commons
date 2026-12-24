@@ -147,6 +147,22 @@ namespace Bsn.Core.Interop.Help
             return Ask(() => (bool?)(HelpWindow.Latest?.Handler?.PlatformView is { } view && HelpWindowPlatform.IsOnScreen(view))) ?? false;
         }
 
+        /// <summary>The texts the search marks in the document of the window opened last, in the order of the help.</summary>
+        public static string[] GetMarks()
+        {
+            var marks = Ask(() => HelpWindow.Latest?.PageContent.Marks);
+            return marks is null ? Array.Empty<string>() : marks.ToArray();
+        }
+
+        /// <summary>
+        /// Everything the document of the window opened last holds, selected
+        /// at once: an empty string when no window is open.
+        /// </summary>
+        public static string SelectAllText()
+        {
+            return Ask(() => HelpWindow.Latest?.PageContent.SelectAllText()) ?? string.Empty;
+        }
+
         // === the application and its windows ===
 
         internal static (string Text, string Title) TakeFirstWindow()
