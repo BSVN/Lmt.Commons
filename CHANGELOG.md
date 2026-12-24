@@ -100,12 +100,17 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   display. The same end comes of `GDK_BACKEND` set to an empty value,
   which `[Environment]::SetEnvironmentVariable('GDK_BACKEND', $null)`
   leaves behind on PowerShell 7 (it sets the variable to an empty
-  string instead of removing it): there, too, `Get-BsnHelp` says so. On
+  string instead of removing it): there, too, `Get-BsnHelp` says so. And
+  the console of a Linux session stays clean where no render device is at
+  hand (a virtual X server, VNC, xrdp, WSL): what Mesa says of that does
+  not reach it. On
   macOS `Get-BsnHelp` opens no window, by choice. The window has a box
   to search in that marks exactly its matches in the text and
   moves from one to the next; its text can be selected and copied. It
   closes with the Escape key and with the console
-  that opened it, and the command returns once it is up. It is a .NET MAUI
+  that opened it, and the command returns once it is up. On Windows it
+  opens centred on the screen, as the first window of this module did.
+  It is a .NET MAUI
   window in C# (`src/Bsn.Core/Bsn.Core.csproj`, on the WPF and the GTK4
   desktop backend of dotnet/maui-labs), on one thread of its own per
   process. The window is loaded through Bsn.Common 0.1.2, the version

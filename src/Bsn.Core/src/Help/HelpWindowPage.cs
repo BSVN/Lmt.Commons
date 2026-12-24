@@ -26,10 +26,16 @@ namespace Bsn.Core.Interop.Help
         private const double LineFontSize = 14;
 
         private readonly HelpLine[] _lines;
-        private readonly Entry _search = new Entry { Placeholder = "Find", WidthRequest = 220 };
-        private readonly Label _matchCount = new Label { VerticalOptions = LayoutOptions.Center };
+        // Every control carries an AutomationId, by which a UI test finds it:
+        // through UI Automation on Windows (the WPF backend maps none of its
+        // own for these controls, so the platform adds that mapping), through
+        // AT-SPI on Linux.
+        // As the first window of this module had them: a box 240 wide, and
+        // the count of the matches in grey, 12 to the right of the box.
+        private readonly Entry _search = new Entry { Placeholder = "Find", WidthRequest = 240, AutomationId = "HelpSearch" };
+        private readonly Label _matchCount = new Label { VerticalOptions = LayoutOptions.Center, TextColor = Color.FromRgb(0x59, 0x59, 0x59), Margin = new Thickness(12, 0, 0, 0), AutomationId = "HelpMatchCount" };
         private readonly ScrollView _scroll = new ScrollView();
-        private readonly HelpDocumentView _document = new HelpDocumentView { HorizontalOptions = LayoutOptions.Fill };
+        private readonly HelpDocumentView _document = new HelpDocumentView { HorizontalOptions = LayoutOptions.Fill, AutomationId = "HelpDocument" };
 
         private int _current = -1;
 
@@ -38,10 +44,10 @@ namespace Bsn.Core.Interop.Help
             _lines = lines as HelpLine[] ?? lines.ToArray();
             Title = title;
 
-            var find = new Label { Text = "Find:", VerticalOptions = LayoutOptions.Center };
-            var previous = new Button { Text = "Previous" };
+            var find = new Label { Text = "Find:", VerticalOptions = LayoutOptions.Center, AutomationId = "HelpFindLabel" };
+            var previous = new Button { Text = "Previous", AutomationId = "HelpPrevious" };
             previous.Clicked += OnPrevious;
-            var next = new Button { Text = "Next" };
+            var next = new Button { Text = "Next", AutomationId = "HelpNext" };
             next.Clicked += OnNext;
             var bar = new HorizontalStackLayout
             {

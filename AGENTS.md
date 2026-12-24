@@ -616,6 +616,23 @@ before:
     and copied, and a search marks exactly its matches in the text and
     moves from one to the next (the document is a `HelpDocumentView`, a
     custom view: see the backends below).
+  - Parity with the first window of this module, the one written in
+    PowerShell and WPF (up to commit `41de15f`), audited line by line
+    against its code when the MAUI window replaced it. The MAUI window
+    has all of it: the title `<name> Help`; 820x640, at least 420x240;
+    centred on the screen the mouse is on (Windows: on Linux the
+    compositor places a window, GTK 4 has no call for it); Segoe UI 14;
+    one paragraph per line, a line that reads right to left as a
+    right-to-left paragraph; headers bold; code in Consolas (on Linux
+    the monospace font of the system); the search's matches in khaki; a
+    search box 240 wide that searches as the user types; the count of
+    the matches in grey; Escape closes; the window closes with the
+    console that opened it; the text can be selected and copied. What
+    differs, on purpose: Windows PowerShell 5.1 has no window of this
+    module (the routing decision of the maintainer: there `-ShowWindow`
+    is `Get-Help`'s own), where the first window opened there too; and
+    the windows close when the module is removed, where the first window
+    stayed open then.
   - The window is C#: `src/Bsn.Core/Bsn.Core.csproj`, two targets from
     one source (`net10.0-windows` into `lib/windows` on the WPF backend,
     `net10.0` into `lib/linux` on the GTK4 backend; both of
@@ -681,11 +698,24 @@ before:
       on Unix). In C# a null is a real one. An empty `GDK_BACKEND` is
       the case where the difference ends a process (the bullet above).
     - The console is the user's: GTK's layout warnings and Mesa's
-      complaints went to stderr in WSL. They go to the trace now (a GLib
-      writer function for GTK 4's structured logging - its messages
-      carry a timestamp -, a handler for the older `g_log`), and in WSL
-      GDK's OpenGL is switched off up front (`GDK_DISABLE=gl`), where
-      the compositor hands a client no GPU and Mesa would say so.
+      complaints went to stderr in WSL. The warnings go to the trace now
+      (a GLib writer function for GTK 4's structured logging - its
+      messages carry a timestamp -, a handler for the older `g_log`).
+      Mesa's complaints are not GLib's, and nothing of this module
+      catches them: GDK's OpenGL is switched off up front instead
+      (`GDK_DISABLE=gl`, `GtkEnvironment`), wherever the user disabled
+      nothing of the kind. That was a rule for WSL at first, where the
+      compositor hands a client no GPU; the first CI run on the virtual
+      X server of the Linux runners (Mesa 26.2) showed that it is a rule
+      for every session without a render device - VNC, xrdp, a machine
+      without a GPU - only with other words ("MESA-EGL: warning: DRI3
+      error: Could not get DRI3 device"). Measured on each: with `gl`
+      off, the messages stop and the window comes up.
+      `EGL_LOG_LEVEL=fatal` was not enough (ZINK's error stays). The
+      variable goes into the C environment for GTK, and is taken out of
+      the managed one again once GTK is up (`Release`): a child of the
+      session inherits what the session had (measured: the session []
+      after, the C environment [gl], the child []).
     - The backends are previews and have gaps, each measured on the WPF
       backend: a `Label` with `FormattedText` is not laid out as one
       text (the spans came out larger than the text and the lines
@@ -727,6 +757,31 @@ before:
         (`buffer.TagTable.Add(tag)`); its offsets count characters, so
         a match's range is read from the buffer around the insert, not
         counted from the string.
+    - Facts of the WPF backend, each measured on the window:
+      - It makes the window handler ITSELF for its first window (a
+        `new WindowHandler()` in the backend's
+        `ApplicationExtensions.CreatePlatformWindow`) and takes one from
+        the handlers for the next: a handler of this module registered
+        for `Window` would run for every window but the first. Both kinds
+        run the handler's static `Mapper` when they are given the window,
+        before `Show()`: one entry there does for every window. It
+        centres them (`CenterWindowsOnScreen`), as the first window of
+        this module was centred by its XAML: measured without the entry
+        at 78,78 and at 130,130, where Windows puts a new window, and
+        with it at 3430,376, the centre of the screen the mouse is on.
+        The entry has to be in before the backend makes that handler:
+        added in `ConfigureMauiHandlers`, it came too late for the first
+        window (the second centred, the first not); the constructor of
+        the application is early enough.
+      - It maps no `AutomationId` of its stock controls to UI Automation
+        (measured: the search box had none). Every handler chains to
+        `ViewHandler.ViewMapper`: one entry there (`MapAutomationIds`)
+        gives every control its id, by which a UI test finds it.
+      - The document is taller than the window, since it is in a scroll
+        viewer: 1294 px in a 640-px window. A click "on the element"
+        lands at its centre, below the window, on whatever lies there. A
+        test gives the document the keyboard with `windows: setFocus`
+        (WinCore) or with Tab (AT-SPI), and never clicks it.
     - Names that cost a compile each: `CreateWindow` takes
       `Microsoft.Maui.IActivationState` (the root namespace, not
       `ApplicationModel`); MAUI 10 has no timer class, a timer is what

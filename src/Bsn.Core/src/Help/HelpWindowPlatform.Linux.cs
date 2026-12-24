@@ -16,6 +16,12 @@
 // - Without a hold, Run() returns when the last window closes, and the
 //   thread with it; GTK stays on the thread that initialized it, so the
 //   thread is held for the life of the process.
+// - The console is the user's: where GDK opens OpenGL without a render
+//   device behind it, Mesa says so on stderr - in WSL, on a virtual X
+//   server (the Linux runners of CI, each of which runs the suite without
+//   a display and then on one), on VNC and xrdp. The help window needs no
+//   OpenGL, so GDK's is switched off up front (GtkEnvironment), and the
+//   variable is taken out of the session again once GTK has read it.
 
 // This file is the Linux backend of the net10.0 build. HelpWindowPlatform
 // .IsAvailable is false on every other operating system, and nothing here is
@@ -168,32 +174,50 @@ namespace Bsn.Core.Interop.Help
     /// What GTK is given before it starts, where its defaults would talk on
     /// the console - which is the user's.
     ///
-    /// In WSL (WSLg) the compositor hands a client no render device: GDK
-    /// opens EGL for Wayland, Mesa finds no GPU for it and says so on stderr
-    /// ("MESA-EGL: warning: failed to get driver name for fd -1" ... "ZINK:
-    /// failed to choose pdev"), and GTK falls back to software drawing
-    /// anyway. There, and only when the user disabled nothing of the kind,
-    /// GDK's OpenGL is switched off up front (GDK_DISABLE=gl, measured: the
-    /// messages stop). Everywhere else GTK chooses as it would.
+    /// The help window needs no OpenGL, and where GDK opens it without a
+    /// render device behind it, Mesa says so on stderr, and GTK draws in
+    /// software anyway. Measured twice: in WSL (WSLg), "MESA-EGL: warning:
+    /// failed to get driver name for fd -1" and "ZINK: failed to choose
+    /// pdev"; on a virtual X server over the Mesa of Ubuntu 26.04, which
+    /// is the test runner of CI, "MESA-EGL: warning: DRI3 error: Could not
+    /// get DRI3 device" and "Ensure your X server supports DRI3". VNC,
+    /// xrdp and a machine without a GPU are the same session. So GDK's
+    /// OpenGL is switched off up front everywhere (GDK_DISABLE=gl; measured
+    /// on each: the messages stop, and the window comes up), and only when
+    /// the user disabled nothing of the kind: a GDK_DISABLE that says so
+    /// already is left as it is, and one that says something else gets
+    /// "gl" added.
+    ///
+    /// The variable goes into both environments of the process: GTK reads
+    /// the C one through getenv, and a variable set with
+    /// Environment.SetEnvironmentVariable does not get there (measured on
+    /// .NET 10: getenv answers "unset" after it). Only the C one is kept.
+    /// The managed one is what .NET hands to child processes, and it is put
+    /// back once GTK is up (Release): a GTK application the user starts
+    /// from this session afterwards keeps the OpenGL of its own.
     /// </summary>
     internal static class GtkEnvironment
     {
         private const string Variable = "GDK_DISABLE";
         private const string NoOpenGl = "gl";
 
+        // What the managed environment held before the switch; null is a
+        // value too (the variable was not set).
+        private static string? _managedBefore;
+        private static bool _prepared;
+
         public static void Prepare()
         {
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WSL_DISTRO_NAME")))
-            {
-                return;
-            }
-
             var disabled = Environment.GetEnvironmentVariable(Variable) ?? string.Empty;
             if (Array.Exists(disabled.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries), flag => flag == NoOpenGl))
             {
+                // Said by the user already: nothing to switch, and nothing
+                // to put back.
                 return;
             }
 
+            _managedBefore = Environment.GetEnvironmentVariable(Variable);
+            _prepared = true;
             var value = disabled.Length == 0 ? NoOpenGl : disabled + "," + NoOpenGl;
 
             // Both environments of the process: GTK reads the C one through
@@ -202,6 +226,22 @@ namespace Bsn.Core.Interop.Help
             // after it); the managed one is what .NET hands to child processes.
             Environment.SetEnvironmentVariable(Variable, value);
             setenv(Variable, value, 1);
+        }
+
+        /// <summary>
+        /// Puts the managed environment back as it was, once GTK has read
+        /// the C one: the process keeps GDK_DISABLE for its own GTK, and
+        /// hands its children what they had.
+        /// </summary>
+        public static void Release()
+        {
+            if (!_prepared)
+            {
+                return;
+            }
+
+            _prepared = false;
+            Environment.SetEnvironmentVariable(Variable, _managedBefore);
         }
 
         [DllImport("libc", CharSet = CharSet.Ansi)]
@@ -331,6 +371,10 @@ namespace Bsn.Core.Interop.Help
                         // started again on another thread. The thread lives as
                         // long as the process, as a background thread.
                         application.Hold();
+
+                        // GTK has read its environment by now: the session
+                        // gets its own back (GtkEnvironment).
+                        GtkEnvironment.Release();
                     });
                 }))
                 .Build();
