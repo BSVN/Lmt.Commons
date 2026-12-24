@@ -29,6 +29,9 @@ Plaster template:
 ./build.ps1 -Bootstrap
 ```
 
+The bootstrap installs what is missing and then runs the default tasks
+(Analyze + Test); it is not the bootstrap alone.
+
 ## Build and test
 
 ```powershell
@@ -41,7 +44,10 @@ Plaster template:
 ## Ground rules
 
 These rules are enforced by the CI gate (Analyze + Test on
-windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
+windows/ubuntu/macos, CodeQL, SonarCloud quality gate; a red SonarCloud
+gate names its cause only through the project's API, and its findings can
+be reproduced with the `SonarAnalyzer.CSharp` package before a push - see
+[AGENTS.md](AGENTS.md)):
 
 - **Never modify `ModuleVersion` in any `.psd1` in a PR**, never add release
   dates to `CHANGELOG.md`, and never convert the `## [Unreleased]` section
@@ -65,8 +71,10 @@ windows/ubuntu/macos, CodeQL, SonarCloud quality gate):
 - **The help window of `Get-BsnHelp -ShowWindow` is tested for real on
   Linux.** The CI runners install GTK 4 and run the tests on a virtual
   display (`xvfb-run`); locally, the tests that open it are skipped, with
-  the reason, where there is no GTK 4 or no display. The window is C#
-  (`src/Bsn.Core/Bsn.Core.csproj`, .NET MAUI), its unit tests are under
+  the reason, where there is no GTK 4 or no display. The suite also has
+  to pass on Linux with NO display: CI's install step runs it there
+  before the test step does, under `./build.ps1 -Bootstrap`. The window is
+  C# (`src/Bsn.Core/Bsn.Core.csproj`, .NET MAUI), its unit tests are under
   `src/Bsn.Core/tests/csharp`, and what was measured about it is in
   [AGENTS.md](AGENTS.md) under "Get-BsnHelp -ShowWindow".
 - **Tests have to run at all.** A data-driven `It -ForEach` must not take

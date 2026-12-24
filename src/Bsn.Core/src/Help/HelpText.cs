@@ -46,11 +46,19 @@ namespace Bsn.Core.Interop.Help
     /// </summary>
     public static class HelpText
     {
+        // Every pattern of the window has a match timeout, as the analyzer of
+        // the C# asks (S6444): the guard against a pattern that backtracks on
+        // a long text. None of these can - they are character classes and
+        // literals - and no help is long enough to come near it. (Declared
+        // first: the static fields take their values in the order of the
+        // file, and a Regex refuses a timeout of zero.)
+        internal static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
+
         // The Hebrew and the Arabic block: Arabic, Persian and Urdu letters,
         // with the punctuation and digits that go with them.
-        private static readonly Regex RightToLeftWords = new Regex("[\u0590-\u05FF\u0600-\u06FF]+", RegexOptions.Compiled);
+        private static readonly Regex RightToLeftWords = new Regex("[\u0590-\u05FF\u0600-\u06FF]+", RegexOptions.Compiled, MatchTimeout);
 
-        private static readonly Regex LatinWords = new Regex("[A-Za-z]+", RegexOptions.Compiled);
+        private static readonly Regex LatinWords = new Regex("[A-Za-z]+", RegexOptions.Compiled, MatchTimeout);
 
         // The metadata of a parameter (Required? Position? ... "Default
         // value" and "Aliases" carry no question mark: the pattern of the
@@ -60,9 +68,9 @@ namespace Bsn.Core.Interop.Help
         // after the ">" (measured on both editions).
         private static readonly Regex CodeLine = new Regex(
             "^(?:(?:Required|Position|Accept pipeline input|Accept wildcard characters)\\?\\s|(?:Default value|Aliases)\\s\\s)|^PS(?:\\s[^>]*)?>",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, MatchTimeout);
 
-        private static readonly Regex LineBreak = new Regex("\r?\n", RegexOptions.Compiled);
+        private static readonly Regex LineBreak = new Regex("\r?\n", RegexOptions.Compiled, MatchTimeout);
 
         /// <summary>
         /// Whether a text reads right to left: help in Arabic script or in
@@ -174,7 +182,7 @@ namespace Bsn.Core.Interop.Help
                 return new[] { text };
             }
 
-            return Regex.Split(text, "(" + Regex.Escape(search) + ")", RegexOptions.IgnoreCase);
+            return Regex.Split(text, "(" + Regex.Escape(search) + ")", RegexOptions.IgnoreCase, HelpText.MatchTimeout);
         }
 
         /// <summary>The number of matches of a search in a line, ignoring case.</summary>

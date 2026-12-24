@@ -178,6 +178,17 @@ namespace Bsn.Core.Interop.Help
                 runtimeDirectory = "/run/user/" + getuid();
             }
 
+            // The sockets of the X servers of a machine lie in the folder of
+            // the runtime directory and in /tmp/.X11-unix: that is where the
+            // X server puts them, not a choice of this module. Nothing is
+            // written or opened there - only existence is asked - and a
+            // socket that is not alive costs what no check costs: GTK ends
+            // the process. S5443, a finding of SonarCloud's analyzer, asks for
+            // a directory that is not publicly writable; for this question
+            // there is none, so it is switched off for the loop - with a
+            // pragma: the analyzer is not given the finding at all, where a
+            // NOSONAR comment only tells the scanner to look away.
+#pragma warning disable S5443
             foreach (var root in new[] { runtimeDirectory, "/tmp" })
             {
                 var path = Path.Combine(root, ".X11-unix", "X" + index);
@@ -187,6 +198,7 @@ namespace Bsn.Core.Interop.Help
                     return true;
                 }
             }
+#pragma warning restore S5443
 
             findings.Add("the X11 socket of display " + display + " was not found");
             return false;

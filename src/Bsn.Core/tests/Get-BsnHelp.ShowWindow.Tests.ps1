@@ -657,10 +657,14 @@ Describe 'Get-BsnHelpWindowState' {
 
 Describe 'Test-BsnHelpTextRightToLeft' {
     It 'answers through the assembly of the window where this session has it, and $false where it has none' {
+        # Whether the session has the assembly is not whether it can show a
+        # window: on Linux without a display the state loads the assembly
+        # and then finds no display (CI runs the suite in that state too,
+        # in its install step), and the question has its answer there.
         $persian = Get-BsnTestPersian -Words 4
         $latin = 'EN-US SYNOPSIS of help that reads left to right.'
-        if ($script:CanShow) {
-            Test-BsnTestRightToLeft -Text $persian | Should -BeTrue
+        if ($null -ne (Get-BsnTestWindowType)) {
+            Test-BsnTestRightToLeft -Text $persian | Should -BeTrue -Because $(if ($script:CanShow) { 'the help of the session''s window' } else { 'the assembly is loaded, a display or not: ' + $script:CannotShow })
             Test-BsnTestRightToLeft -Text $latin | Should -BeFalse
             Test-BsnTestRightToLeft -Text '' | Should -BeFalse
         }
@@ -756,6 +760,7 @@ Describe 'The assembly of the window and the module' {
 
     It 'loads the Bsn.Common next to the module, as the module''s own, where none is loaded' {
         if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+        if ($IsMacOS) { Set-ItResult -Skipped -Because 'macOS opens no window, and that answer comes before anything is looked for: no Bsn.Common is loaded there. The test after this one is that answer.' }
 
         # A fresh session with no Bsn.Common loaded, importing this module by
         # the path of its manifest, as a development checkout or a trusted
@@ -773,8 +778,25 @@ Describe 'The assembly of the window and the module' {
         $outcome.Reason | Should -Not -BeLike '*Bsn.Common*' -Because 'nothing of Bsn.Common is what is wrong, whatever else the session lacks'
     }
 
+    It 'looks for no Bsn.Common on macOS, where no window opens' {
+        if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+        if (-not $IsMacOS) { Set-ItResult -Skipped -Because 'this is the answer of macOS alone; the tests around it are the answer of every other system.' }
+
+        # Refused by choice, and needing nothing looked for to say so: not
+        # even Bsn.Common, which the window needs for its other answers. A
+        # user there is never sent to install a module no window can use.
+        $outcome = Invoke-BsnTestChild -WorkDirectory $TestDrive -RunnerName 'macos-common' -ManifestPath $script:ManifestPath
+
+        $outcome.Error | Should -BeNullOrEmpty -Because $(if ($outcome.Loaded) { $outcome.Reason } else { $outcome.Error })
+        $outcome.Loaded | Should -BeTrue
+        $outcome.Reason | Should -BeLike '*macOS*' -Because 'that is the one answer there, and it comes first'
+        $outcome.CommonSeenByModule | Should -BeNullOrEmpty -Because 'nothing was looked for'
+        $outcome.CommonInCaller | Should -Be 0
+    }
+
     It 'uses the copy next to the module where the Bsn.Common of the session is older, and leaves that one alone' {
         if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+        if ($IsMacOS) { Set-ItResult -Skipped -Because 'macOS opens no window, and looks for no Bsn.Common.' }
         # An installed Bsn.Common older than 0.1.2. A machine without one skips.
         $older = @(Get-BsnTestOlderCommon)
         if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.2 on this machine: the case needs one.' }
@@ -794,6 +816,7 @@ Describe 'The assembly of the window and the module' {
 
     It 'imports where only an older Bsn.Common is at hand, and the window says that it needs a newer one' {
         if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
+        if ($IsMacOS) { Set-ItResult -Skipped -Because 'macOS opens no window, and looks for no Bsn.Common.' }
         # An installed Bsn.Common older than 0.1.2, whose loader of the
         # assemblies has no -RelativePath. A machine without one skips.
         $older = @(Get-BsnTestOlderCommon)

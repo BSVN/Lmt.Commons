@@ -19,9 +19,15 @@
 
     The count is made by the assembly of the window (HelpWindowHost), which
     makes the same decision for every line it lays out: one definition, in
-    one place. So it can only be asked in a session that can show the
-    window (Get-BsnHelpWindowState), and answers $false everywhere else:
-    there no window depends on the answer.
+    one place. So it is asked there where the assembly is loaded, and
+    answers $false everywhere else: there no window depends on the answer.
+
+    The assembly is loaded when the state of the window is looked for
+    (Get-BsnHelpWindowState) and the session gets that far. That includes
+    a Linux session without a display: the window cannot open there, but
+    the question has its answer. Windows PowerShell 5.1, a restricted
+    language mode and macOS do not get that far, and there this answers
+    $false.
 
 .PARAMETER Text
     The text to judge.

@@ -67,6 +67,20 @@ copying an existing module by hand:
   tests or engines, read each CI job's own `Tests Passed` line and its skip
   count, and compare them across the runners; eight Unix system tests once
   skipped themselves in CI while every job stayed green.
+- **The install step of CI runs the whole suite.** `./build.ps1 -Bootstrap`
+  installs what is missing and then falls through to the default tasks, so
+  every runner runs the suite twice: once in the install step, and once in
+  the test step. On Linux only the second is under the virtual display.
+  The suite has to pass there with NO display as well, and a failure in
+  the install step skips the real test step, so the job shows the one
+  failed step and no `xvfb-run` anywhere in its log. Reproduce the
+  condition in WSL with `DISPLAY` and `WAYLAND_DISPLAY` unset and
+  `XDG_RUNTIME_DIR` pointing at an empty folder: GDK finds WSL's Wayland
+  socket by its default name otherwise. The first CI run of the help
+  window showed it - one test took "the window cannot be shown" for "the
+  assembly is not loaded" (`Test-BsnHelpTextRightToLeft` answers wherever
+  the assembly is loaded, and on Linux the state loads it before it looks
+  for a display), and the window tests of WSL had only ever run with one.
 - **A red macOS job is not proof that the tests failed either.** macOS
   runners are scarce: a `macos-latest` job can wait in the queue and be
   cancelled after fifteen minutes without ever getting a runner - three
@@ -584,7 +598,10 @@ before:
     .NET 10). Linux, 7.6 and later: the window of this module for every
     help, since `Get-Help` has no `-ShowWindow` there (the request to
     give it one is PowerShell/PowerShell#28683). macOS: refused, by
-    choice. A restricted language mode: `Get-Help`'s own on Windows,
+    choice, and before anything is looked for: `$IsMacOS` comes ahead of
+    the lookup of Bsn.Common, so a user there is never sent to install a
+    module no window of theirs can use (a test of the macOS runner holds
+    it). A restricted language mode: `Get-Help`'s own on Windows,
     refused on Linux.
   - For such help `Get-BsnHelp` opens its own window
     (`Show-BsnHelpWindow`): the window stays left to right; a line with
@@ -1152,7 +1169,14 @@ before:
   switched to CI-based analysis. First findings fixed: S2445 (lock on
   writable field -> readonly in CastWriter) and S7637 (pin third-party
   actions to full commit SHAs - codecov-action; Dependabot keeps SHA
-  pins updated).
+  pins updated). Later ones, on the help window of Get-BsnHelp: S6444 (a
+  Regex without a match timeout: every pattern of `HelpText` has one,
+  `HelpText.MatchTimeout`) and S5443 (`/tmp/.X11-unix`, a publicly
+  writable directory: the X server keeps its sockets there and nothing is
+  written - switched off for that one loop with
+  `#pragma warning disable S5443` and its reason, which keeps the analyzer
+  from raising the finding at all, where a `//NOSONAR` comment only tells
+  the scanner to look away).
 - SonarCloud Gate (`.github/workflows/SonarGate.yml`): on every PR to
   main, first waits for SonarCloud's own `SonarCloud Code Analysis` check
   run of the PR head commit (the workflow starts while Automatic Analysis
@@ -1161,6 +1185,20 @@ before:
   returns OK (public SonarCloud read API, no SonarCloud token). Make it
   (plus the CI matrix and CodeQL checks) a required status check via
   branch protection to enforce it before merges.
+- A red SonarCloud gate says only "quality gate FAILED" in its log. The
+  cause is read from the public API, with no token:
+  `api/qualitygates/project_status?projectKey=BSVN_Lmt.Commons&pullRequest=<n>`
+  (one condition per metric: `metricKey` and `status`) and
+  `api/issues/search?componentKeys=BSVN_Lmt.Commons&pullRequest=<n>&resolved=false`
+  (every finding with its rule; the findings typed VULNERABILITY decide
+  the security rating, minor ones included). And the findings can be
+  answered before a push: SonarCloud's analyzer is the NuGet package
+  `SonarAnalyzer.CSharp`, and a lab project outside the repository that
+  compiles the files in question with the package and
+  `dotnet_diagnostic.<rule>.severity = warning` in an `.editorconfig`
+  gave the same findings, rule for rule and line for line (it also raises
+  what the package enables and the project's profile does not: S3267
+  came up in the lab and not in SonarCloud).
 - System tests (`src/Bsn.Host/tests/system/`): full end-to-end tests
   that exercise the real recording engines (no mocks). Windows uses a
   hidden-console runner process (CI has redirected stdio which breaks
