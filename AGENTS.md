@@ -633,6 +633,81 @@ before:
     is `Get-Help`'s own), where the first window opened there too; and
     the windows close when the module is removed, where the first window
     stayed open then.
+  - The window is driven from OUTSIDE its process by the UI tests
+    (`src/Bsn.Core/tests/ui`, `Get-BsnHelp.Window.Appium.ps1`), through
+    an Appium server (https://appium.io): with the WinCore driver on
+    Windows (UI Automation) and the Linux driver on Linux (AT-SPI, the
+    accessibility bus of GNOME and KDE). `./build.ps1` does not run them
+    - the file is named without `.Tests` on purpose; CI runs them on
+    windows-latest and, in a headless KWin, on ubuntu-latest
+    (`CI.yml`); `tests/ui/README.md` says how to run them by hand. The
+    rules, each measured:
+    - The tests speak the WebDriver protocol to the server themselves
+      (`Appium.Client.ps1`): no client package, and the same file on both
+      platforms. Execute methods go to `/session/:id/execute/sync`
+      (`/execute/script` is gone from Appium 4), and a POST without
+      arguments still takes `{}` as its body.
+    - An Appium server started from a script and kept alive holds the
+      handles of the shell that ran the script, and the caller of that
+      shell does not return until the server is stopped (measured: a
+      command of the harness never came back). Start it on `node` with
+      the entry file of the package, and stop it in the same step, as CI
+      does.
+    - Both drivers inject REAL input - WinCore through `SendInput`, the
+      Linux driver through its native helper and the compositor - and it
+      reaches whichever window of the desktop has the keyboard. So a
+      test asks first whether the help window has it (UI Automation's
+      `FocusedElement`, by process, on Windows; `/element/active` in the
+      session on Linux) and skips with the reason when another window
+      has. The first run on the desktop of the maintainer typed Ctrl+A
+      and Ctrl+C into whatever had the keyboard there and overwrote the
+      clipboard. On Windows the clipboard is read and put back through
+      the driver; on Linux the copy is proven by pasting it, because the
+      driver's clipboard needs the driver's extension of GNOME Shell.
+    - GTK reports no id for a widget made in code: GTK 4.22 has getters
+      for the buildable id and for the accessible id, and no setter -
+      GtkBuilder sets them, from its files. The GTK backend maps
+      `AutomationId` to the widget's name, which AT-SPI does not show.
+      So the controls are found on Linux by what AT-SPI reports: their
+      names, roles and place in the tree (the panel that holds the label
+      `Find:` is the search bar; its `text` is the search box and its
+      second label the count; the document is the `text` of the scroll
+      pane), and on Windows by `accessibility id`. One table holds both.
+    - The document is 1294 px tall in a 640-px window: an element click
+      lands at its centre, below the window, on whatever lies there. The
+      keyboard reaches it instead - `windows: setFocus` on Windows, Tab
+      on Linux, where the window opens with the search box focused - and
+      the tests never click it. The buttons are clicked by their action.
+    - A search box of WPF takes one line of a pasted text; a search box
+      of GTK takes a text of many lines as one.
+    - To attach on Linux, the app has to publish its tree: the test
+      starts the console of the window with `GTK_A11Y=atspi`, as the
+      driver does for an app it launches, and the driver switches
+      accessibility on at the bus (and leaves it on: put it back on a
+      desktop that had it off). A locked screen gives the Linux driver no
+      keyboard (Mutter: "Session creation inhibited"); `appium driver
+      doctor linux` says so, and `loginctl unlock-session` unlocks the
+      screen. The driver's own CI runs on GitHub-hosted `windows-latest`
+      runners, as these tests do.
+    - In a session that nobody sits at, a bare Mutter leaves a new window
+      without the keyboard (`/element/active`: no element has the
+      focus), so every test that types skips by the rule above (measured
+      in WSL: 2 passed, 4 skipped). The driver's doctor names GNOME's
+      remedy (`APPIUM_LINUX_FOCUS_NEW_WINDOWS=1` in the environment of a
+      GNOME Shell that loads the driver's extension). KWin needs none of
+      it: a headless `kwin_wayland --virtual` gives a new window the
+      keyboard and offers the clipboard to every program (measured: 6 of
+      6), and two variables in its environment spare the helper a desktop
+      file. So CI's session is KWin, as the driver's own
+      `.github/scripts/headless-kwin.sh` makes it.
+    - Both CI steps were played as the workflow has them - extracted from
+      the YAML, with a runner's variables - before they went to CI: 6 of
+      6 on Windows, 6 of 6 in WSL. `appium driver install` refuses a
+      driver that is installed already, so each step installs only what
+      `appium driver list --installed` does not show.
+    - Linux UI tests can also run on a real desktop: the Ubuntu 26.04 VM
+      of the maintainer (GNOME 50 on Wayland) passed 6 of 6 with the
+      screen unlocked. A locked screen gives the driver no keyboard.
   - The window is C#: `src/Bsn.Core/Bsn.Core.csproj`, two targets from
     one source (`net10.0-windows` into `lib/windows` on the WPF backend,
     `net10.0` into `lib/linux` on the GTK4 backend; both of

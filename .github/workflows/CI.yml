@@ -148,6 +148,102 @@ jobs:
             ./build.ps1 -Task Analyze, Test -CodeCoverage
           }
 
+      # The help window of Get-BsnHelp is driven from outside its process,
+      # through Appium (src/Bsn.Core/tests/ui/README.md): with the WinCore
+      # driver on Windows, which automates WPF through UI Automation and
+      # needs an interactive desktop, as the hosted Windows runner has; and
+      # with the Linux driver on Ubuntu, which reads and drives GTK through
+      # AT-SPI, inside a headless KWin on a virtual screen. (KWin, not a
+      # bare Mutter: measured, a Mutter leaves a new window without the
+      # keyboard, so the tests that type skip; KWin gives it the keyboard
+      # and the clipboard.) Both drivers inject real input, which reaches
+      # whichever window has the keyboard: on a runner nobody sits at it.
+      - name: Install Node.js for Appium
+        if: matrix.os == 'windows-latest' || matrix.os == 'ubuntu-latest'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: UI tests of the help window through Appium (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm install --global appium@4.1.0 --no-fund --no-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Appium could not be installed.' }
+          # Only where it is not there yet: the install refuses a driver twice.
+          if (-not ((appium driver list --installed) -match 'wincore@6\.2\.5')) {
+              appium driver install wincore@6.2.5
+              if ($LASTEXITCODE -ne 0) { throw 'The WinCore driver could not be installed.' }
+          }
+
+          # The server of its own node process, with its output in files:
+          # the log is printed when a test fails.
+          $entry = Join-Path -Path (npm root --global) -ChildPath 'appium/build/lib/main.js'
+          $log = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'appium.log'
+          $server = Start-Process -FilePath (Get-Command -Name node).Source -ArgumentList @($entry, 'server', '--address=127.0.0.1', '--port=4723') -RedirectStandardOutput $log -RedirectStandardError "$log.stderr" -PassThru -WindowStyle Hidden
+          $failed = $null
+          try {
+              $ready = $false
+              for ($attempt = 0; $attempt -lt 60 -and -not $ready; $attempt++) {
+                  Start-Sleep -Seconds 1
+                  try { $ready = [bool](Invoke-RestMethod -Uri 'http://127.0.0.1:4723/status' -TimeoutSec 3).value.ready } catch { }
+              }
+              if (-not $ready) { throw 'The Appium server did not answer within a minute.' }
+              ./src/Bsn.Core/tests/ui/Run-UiTests.ps1 -Server 'http://127.0.0.1:4723'
+              if ($LASTEXITCODE -ne 0) { $failed = "The UI tests ended with exit code $LASTEXITCODE." }
+          }
+          catch {
+              $failed = $_.Exception.Message
+          }
+          finally {
+              if ($failed) { Get-Content -LiteralPath $log -Tail 60 | Out-Host }
+              if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+          }
+          if ($failed) { throw $failed }
+
+      - name: UI tests of the help window through Appium (Linux)
+        if: runner.os == 'Linux' && matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq --no-install-recommends kwin-wayland kwin-common at-spi2-core dbus-x11
+          npm install --global appium@4.1.0 --no-fund --no-audit
+          appium driver list --installed | grep -q 'linux@1.4.1' || appium driver install --source=npm @appium/linux-driver@1.4.1
+          # The session of the tests, as the driver's own script for a
+          # headless KWin makes it (appium-linux-driver,
+          # .github/scripts/headless-kwin.sh): a KWin of its own on a
+          # virtual screen, and a D-Bus session of its own for the
+          # accessibility bus.
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/bsn-ui-runtime}"
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          dbus-run-session -- bash -euo pipefail -c '
+            export XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland
+            export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
+            kwin_wayland --virtual --no-lockscreen --width 1280 --height 800 --socket "$WAYLAND_DISPLAY" > "$RUNNER_TEMP/kwin.log" 2>&1 &
+            kwin_pid=$!
+            for attempt in $(seq 1 50); do [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break; sleep 0.2; done
+            if [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then echo "KWin did not start."; tail -n 12 "$RUNNER_TEMP/kwin.log"; exit 1; fi
+            appium server --address=127.0.0.1 --port=4723 > "$RUNNER_TEMP/appium.log" 2>&1 &
+            appium_pid=$!
+            status=1
+            for attempt in $(seq 1 60); do
+              if node -e "fetch(\"http://127.0.0.1:4723/status\").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" 2>/dev/null; then status=0; break; fi
+              sleep 1
+            done
+            if [ "$status" -ne 0 ]; then
+              echo "The Appium server did not answer within a minute."
+            else
+              pwsh -NoProfile -File src/Bsn.Core/tests/ui/Run-UiTests.ps1 -Server http://127.0.0.1:4723 || status=$?
+            fi
+            kill "$appium_pid" "$kwin_pid" 2>/dev/null || true
+            wait 2>/dev/null || true
+            if [ "$status" -ne 0 ]; then
+              echo "--- the Appium log"; tail -n 60 "$RUNNER_TEMP/appium.log"
+              echo "--- the KWin log"; tail -n 16 "$RUNNER_TEMP/kwin.log"
+            fi
+            exit "$status"
+          '
+
       - name: Upload test results
         uses: actions/upload-artifact@v7
         if: always()
