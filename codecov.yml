@@ -7,6 +7,17 @@
 # C# (TerminalQueryFilter.cs, AuditMetadata.cs, CastJson.cs) is NOT ignored - it is measured through the
 # NUnit suite in src/Bsn.Host/tests/csharp.
 ignore:
+  # The UI tests of the help window (src/Bsn.Core/tests/ui) are tests, in
+  # Pester and in C# (NUnit, on Appium). They drive the window from outside
+  # the process, and no coverage report can list a test: Pester's coverage
+  # is measured over the module's files outside tests/, as the build's C#
+  # coverage is over the assembly of the module. Codecov leaves out what it
+  # knows for a test by its name (*.Tests.ps1, *Tests.cs); the UI tests are
+  # named without ".Tests" on purpose, so that ./build.ps1 does not run
+  # them, and are named here instead. (Measured: counted as production
+  # code, they made the patch of the PR that added them read 54% where its
+  # code read 85%.)
+  - "src/*/tests/ui/**"
   - "src/Bsn.Host/src/PtyRecorder.cs"
   - "src/Bsn.SystemManagement/src/PowerProf.cs"
   # The PowerShell face of the ConPTY engine above: Start-BsnWindowsPtyRecording
