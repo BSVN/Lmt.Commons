@@ -807,9 +807,9 @@ before:
       background on a desktop somebody is working at. (Measured once:
       eight rounds in the background opened the help window about eighty
       times over the maintainer's work.)
-  - The window is C#: `src/Bsn.Core/Bsn.Core.csproj`, two targets from
-    one source (`net10.0-windows` into `lib/windows` on the WPF backend,
-    `net10.0` into `lib/linux` on the GTK4 backend; both of
+  - The window is C# and XAML: `src/Bsn.Core/Bsn.Core.csproj`, two targets
+    from one source (`net10.0-windows` into `lib/windows` on the WPF
+    backend, `net10.0` into `lib/linux` on the GTK4 backend; both of
     dotnet/maui-labs, experimental: every published version is a
     `0.1.0-preview`). The module loads the folder of the running OS
     through `Import-BsnInteropAssembly -RelativePath` of Bsn.Common,
@@ -851,7 +851,13 @@ before:
       the whole reason - which says to import Bsn.Core again, because the
       module looks at the session once per import
       (`Get-BsnHelpWindowState`); the reason about a missing display says
-      so too.
+      so too. Its tests (`LinuxDisplayTests`) take `GDK_BACKEND` away with
+      the display (`WithoutADisplay`): the tests of "the default backends"
+      are about a session that asked for none, and a session can have the
+      variable - one started for a headless compositor exports
+      `GDK_BACKEND=wayland`, and under it those tests failed (measured,
+      once the unit tests were run under that session); a test that wants
+      a backend sets it after.
     - The application id on the session bus is one per process and a
       valid D-Bus name: no element of it may begin with a digit (GTK
       rejects "io.bsn.bsn-core.1234" and creates no application).
@@ -1005,7 +1011,23 @@ before:
       and this library does not use: with it, `dotnet build` fails with
       NETSDK1147 ("the following workloads must be installed"). (An
       earlier note here said XAML belonged to the workloads; that was
-      assumed, not measured, and is why the page is built in C#.)
+      assumed, not measured, and kept the page in C# until it was
+      measured.) The page is XAML since (`HelpWindowPage.xaml`, its
+      handlers in the code-behind, the custom document view declared in
+      the page too). Measured with the conversion: the XAML compiler
+      declares its part of a page `public`, so a page with XAML is a
+      public class (CS0262, "conflicting accessibility modifiers", with
+      an internal one); the handlers a page's XAML names may be private
+      methods; and nothing of the project file has to say the XAML is
+      there - the page compiles as any source (measured in WSL without
+      a workload, for the Linux target; the Windows target and macOS are
+      CI's to say).
+    - On the Windows target, WPF's own XAML compiler is in the build too
+      (`UseWPF` is on for the WPF backend), and it claims every `*.xaml`
+      of a project by default: it read the MAUI page as a WPF one (MC3074,
+      "The tag 'ContentPage' does not exist"). `EnableDefaultPageItems` is
+      false for that target: the page is MAUI's XAML, for MAUI's compiler,
+      on both targets.
     - MAUI 10.0.41 depends on Microsoft.Extensions.Validation 10.0.0
       (CVE-2026-136568): the project references the patched version
       directly. MAUI 10 means .NET 10, the floor of the window on

@@ -57,11 +57,16 @@ namespace Bsn.Core.Tests
             _runtimeDirectories.Clear();
         }
 
-        // A session without a display: no Wayland socket and no DISPLAY. The
-        // runtime directory points at an empty folder of the test - unset, it
-        // would be that of the user, which no test should depend on.
+        // A session without a display: no Wayland socket and no DISPLAY, and
+        // no backend asked for - the GDK_BACKEND of the session the tests run
+        // in is not theirs (measured: a session with GDK_BACKEND=wayland, as
+        // one starts for a headless compositor, made the tests of the default
+        // backends fail). The runtime directory points at an empty folder of
+        // the test - unset, it would be that of the user, which no test
+        // should depend on. A test that wants a backend sets it after.
         private string WithoutADisplay()
         {
+            Environment.SetEnvironmentVariable("GDK_BACKEND", null);
             Environment.SetEnvironmentVariable("DISPLAY", null);
             Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", null);
             var directory = RuntimeDirectory();

@@ -37,12 +37,15 @@
          every csproj on every runner); the SDK builds a Windows target on
          another system only when told to (NETSDK1100). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <!-- The UI is built in C#. That is a choice, not a constraint (measured
-         on an SDK with no workload installed): this library compiles a XAML
-         page without one, because the backends bring the XAML compiler's
-         package along (Microsoft.Maui.Controls.Build.Tasks). What needs
+    <!-- The page of the window is XAML (src/Help/HelpWindowPage.xaml), and
+         compiles with the .NET SDK alone - no MAUI workload: measured on
+         an SDK with none installed. The XAML compiler comes with the
+         packages the backends bring along (Microsoft.Maui.Controls.Build
+         .Tasks carries its targets and its source generator). What needs
          the workload is UseMaui, which an app needs and this library does
-         not use: with it, dotnet build fails with NETSDK1147. -->
+         not use: with it, dotnet build fails with NETSDK1147. One
+         consequence of XAML: its compiler declares its part of a page
+         public, so a page with XAML is a public class. -->
     <GenerateLibraryLayout>false</GenerateLibraryLayout>
   </PropertyGroup>
 
@@ -60,6 +63,12 @@
     <OutputPath>lib\windows\</OutputPath>
     <IntermediateOutputPath>obj\$(Configuration)\$(TargetFramework)\</IntermediateOutputPath>
     <UseWPF>true</UseWPF>
+    <!-- The page of the window is MAUI's XAML (HelpWindowPage.xaml), for
+         MAUI's XAML compiler on both targets. WPF's own XAML compiler
+         claims every *.xaml of a project by default, and reads a MAUI page
+         as a WPF one (MC3074: "The tag 'ContentPage' does not exist"): the
+         default claim is taken from it here. -->
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <DefineConstants>$(DefineConstants);BSN_HELP_WINDOW_WPF</DefineConstants>
   </PropertyGroup>
 
