@@ -15,7 +15,7 @@
     - Windows or Linux. macOS is left out on purpose. On Linux the system
       has to have GTK 4.12 or newer, and the session a display: over SSH
       without one, there is nothing to show a window on.
-    - Bsn.Common 0.1.2 or newer, which says which system this is and loads
+    - Bsn.Common 0.1.3 or newer, which says which system this is and loads
       the assembly of the window. Only the window needs it, so Bsn.Core
       does not require it in its manifest: it is looked for when the
       window is asked for (Get-BsnHelpCommonModule), loaded, else next to

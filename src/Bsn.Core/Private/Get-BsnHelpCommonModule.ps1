@@ -7,7 +7,7 @@
     -ShowWindow: it says which operating system this is
     (Get-BsnOperatingSystem), and it loads the assembly of the window
     (Import-BsnInteropAssembly), whose parameter -RelativePath exists from
-    version 0.1.2.
+    version 0.1.3.
 
     Bsn.Core does not require Bsn.Common in its manifest, although
     Bsn.Host and Bsn.SystemManagement do: only the window needs it, and
@@ -17,7 +17,7 @@
     importing Bsn.Core by the path of its manifest, on Windows PowerShell
     5.1 in a restricted language mode: "The required module 'Bsn.Common' is
     not loaded"). The module would no longer import where no Bsn.Common
-    0.1.2 is on the module path, and it must
+    0.1.3 is on the module path, and it must
     (Get-BsnHelp.LanguageMode.Tests.ps1).
 
     So the window looks for the module when the window is asked for, and
@@ -39,7 +39,7 @@
 .EXAMPLE
     Get-BsnHelpCommonModule
 
-    The PSModuleInfo of a Bsn.Common 0.1.2 or newer: the one the window of
+    The PSModuleInfo of a Bsn.Common 0.1.3 or newer: the one the window of
     this module loads its assembly through.
 
 .NOTES
@@ -101,8 +101,8 @@ function Get-BsnHelpCommonModule {
     }
 
     if ($newest.Count -eq 0) {
-        throw ('The help window of this module needs Bsn.Common 0.1.2 or newer, and it could not be loaded: {0} Install it (Install-Module Bsn.Common), then import Bsn.Core again.' -f $couldNotLoad)
+        throw ('The help window of this module needs Bsn.Common 0.1.3 or newer, and it could not be loaded: {0} Install it (Install-Module Bsn.Common), then import Bsn.Core again.' -f $couldNotLoad)
     }
 
-    throw ('The help window of this module needs Bsn.Common 0.1.2 or newer, and the Bsn.Common at hand here is version {0} ({1}): update it (Update-Module Bsn.Common), then import Bsn.Core again.' -f $newest[0].Version, $newest[0].ModuleBase)
+    throw ('The help window of this module needs Bsn.Common 0.1.3 or newer, and the Bsn.Common at hand here is version {0} ({1}): update it (Update-Module Bsn.Common), then import Bsn.Core again.' -f $newest[0].Version, $newest[0].ModuleBase)
 }

@@ -201,10 +201,10 @@ catch {
         return (Get-Content -LiteralPath $resultPath -Raw -Encoding UTF8 | ConvertFrom-Json)
     }
     function Get-BsnTestOlderCommon {
-        # The installed copies of Bsn.Common older than 0.1.2, newest first:
+        # The installed copies of Bsn.Common older than 0.1.3, newest first:
         # the ones whose loader of the assemblies has no -RelativePath. None
         # where the machine has none.
-        return @(Get-Module -ListAvailable -Name 'Bsn.Common' | Where-Object -FilterScript { $_.Path -notlike "$script:SourceDirectory*" -and $_.Version -lt [version]'0.1.2' } | Sort-Object -Property Version -Descending)
+        return @(Get-Module -ListAvailable -Name 'Bsn.Common' | Where-Object -FilterScript { $_.Path -notlike "$script:SourceDirectory*" -and $_.Version -lt [version]'0.1.3' } | Sort-Object -Property Version -Descending)
     }
     $script:DisplayBefore = Get-BsnTestDisplayEnvironment
 
@@ -750,7 +750,7 @@ Describe 'The assembly of the window and the module' {
         # A requirement in the manifest is a condition of importing at all,
         # and PowerShell does not find a required module that merely sits
         # next to the importing one: with one, Bsn.Core no longer imported
-        # in a session that has no Bsn.Common 0.1.2 on its module path, a
+        # in a session that has no Bsn.Common 0.1.3 on its module path, a
         # restricted session importing a trusted copy included (measured,
         # on Windows PowerShell 5.1: "The required module 'Bsn.Common' is
         # not loaded"). Get-BsnHelpCommonModule looks for it instead.
@@ -797,9 +797,9 @@ Describe 'The assembly of the window and the module' {
     It 'uses the copy next to the module where the Bsn.Common of the session is older, and leaves that one alone' {
         if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
         if ($IsMacOS) { Set-ItResult -Skipped -Because 'macOS opens no window, and looks for no Bsn.Common.' }
-        # An installed Bsn.Common older than 0.1.2. A machine without one skips.
+        # An installed Bsn.Common older than 0.1.3. A machine without one skips.
         $older = @(Get-BsnTestOlderCommon)
-        if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.2 on this machine: the case needs one.' }
+        if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.3 on this machine: the case needs one.' }
 
         # A session that has an older Bsn.Common loaded, as one gets from a
         # gallery module that needs it, and this module by the path of its
@@ -817,10 +817,10 @@ Describe 'The assembly of the window and the module' {
     It 'imports where only an older Bsn.Common is at hand, and the window says that it needs a newer one' {
         if (-not $script:Core) { Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 has no window of this module: the question is not asked there.' }
         if ($IsMacOS) { Set-ItResult -Skipped -Because 'macOS opens no window, and looks for no Bsn.Common.' }
-        # An installed Bsn.Common older than 0.1.2, whose loader of the
+        # An installed Bsn.Common older than 0.1.3, whose loader of the
         # assemblies has no -RelativePath. A machine without one skips.
         $older = @(Get-BsnTestOlderCommon)
-        if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.2 on this machine: the case needs one.' }
+        if ($older.Count -eq 0) { Set-ItResult -Skipped -Because 'no installed Bsn.Common older than 0.1.3 on this machine: the case needs one.' }
 
         # A copy of this module with no Bsn.Common next to it, as the
         # gallery installs it, and a fresh session in which only that older
@@ -837,7 +837,7 @@ Describe 'The assembly of the window and the module' {
         $outcome.CommonInCaller | Should -Be 0 -Because 'nothing was added to the session of the caller'
         $outcome.CommonSeenByModule | Should -Be $older[0].ModuleBase -Because 'the older copy of the module path is what the module loaded, as its own'
         $outcome.Usable | Should -BeFalse
-        $outcome.Reason | Should -BeLike '*needs Bsn.Common 0.1.2 or newer*is version 0.1.*Update-Module Bsn.Common*import Bsn.Core again*' -Because $(if ($outcome.Loaded) { $outcome.Reason } else { $outcome.Error })
+        $outcome.Reason | Should -BeLike '*needs Bsn.Common 0.1.3 or newer*is version 0.1.*Update-Module Bsn.Common*import Bsn.Core again*' -Because $(if ($outcome.Loaded) { $outcome.Reason } else { $outcome.Error })
     }
 }
 

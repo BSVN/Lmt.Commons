@@ -206,7 +206,7 @@ before:
   one (measured: Windows PowerShell 5.1 in a restricted session, importing
   Bsn.Core by the path of its manifest: "The required module 'Bsn.Common'
   is not loaded"), so with one the module no longer imported where no
-  Bsn.Common 0.1.2 is on the module path, and it must
+  Bsn.Common 0.1.3 is on the module path, and it must
   (Get-BsnHelp.LanguageMode.Tests.ps1). `Get-BsnHelpCommonModule` looks
   for it when the window is asked for, and answers the newest at hand
   whose loader takes `-RelativePath`: loaded, else next to the module,
@@ -1578,6 +1578,15 @@ before:
   bump + `Unreleased`-to-versioned rename + tag + GitHub Release happen
   together in the single intentional release step - usually right after the
   last fix PR merges.
+- A capability a PR adds ships with the NEXT version of its module, so no
+  text may name the manifest's current number as the one that has it: the
+  number is still the last release's until the release step bumps it.
+  Measured once: the messages of the help window said "needs Bsn.Common
+  0.1.2 or newer" while the 0.1.2 on the Gallery never had the parameter
+  (it came with 0.1.3); the release PR of v0.3.1 corrected nine files.
+  Ask for the capability, as `Get-BsnHelpCommonModule` does
+  (`Parameters.ContainsKey`), and in words name the first version that is
+  published with it. At release time, grep for the old number.
 - Gallery auth = `PS_GALLERY_KEY` repo secret (already configured). Never
   put the API key in any repo file, workflow, or commit.
 - Every release also mirrors all modules to GitHub Packages
