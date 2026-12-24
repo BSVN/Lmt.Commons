@@ -35,7 +35,7 @@ function Import-BsnCoreHelpAssembly {
 
     # The Bsn.Common to load through (Get-BsnHelpCommonModule): the newest
     # that is loaded, else the one next to this module, else the one on the
-    # module path - 0.1.2 or newer, or it says why.
+    # module path - 0.1.3 or newer, or it says why.
     $commonModule = Get-BsnHelpCommonModule
     $relativePath = Join-Path -Path 'lib' -ChildPath (Join-Path -Path $Folder -ChildPath 'Bsn.Core.dll')
     & $commonModule {

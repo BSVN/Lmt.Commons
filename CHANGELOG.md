@@ -6,6 +6,8 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [Bsn.Host 0.3.1] - 2026-12-25
+
 ### Fixed
 
 - **`Update-Help` and `Save-Help` work for every `Bsn.*` module**, in every
@@ -32,6 +34,11 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   editions, and `Save-Help` with the offline install through
   `Update-Help -SourcePath`).
   [#56](https://github.com/BSVN/Lmt.Commons/issues/56)
+
+## [Bsn.Core 0.2.0] - 2026-12-25
+
+### Fixed
+
 - **`Get-BsnHelp` completes its name argument with Tab, like `Get-Help`
   does.** `Get-BsnHelp Sus` + Tab offers the `Suspend-*` commands,
   `Get-BsnHelp about_Bsn` + Tab the about topics, and
@@ -113,7 +120,7 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   It is a .NET MAUI
   window in C# (`src/Bsn.Core/Bsn.Core.csproj`, on the WPF and the GTK4
   desktop backend of dotnet/maui-labs), on one thread of its own per
-  process. The window is loaded through Bsn.Common 0.1.2, the version
+  process. The window is loaded through Bsn.Common 0.1.3, the version
   whose loader takes a path relative to the module root. Bsn.Core does
   not require it in its manifest, as the other modules do: only the
   window needs it, and a requirement there is a condition of importing at
@@ -129,6 +136,43 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   the request to give it a window on Linux and macOS in
   [PowerShell/PowerShell#28683](https://github.com/PowerShell/PowerShell/issues/28683).
   [#54](https://github.com/BSVN/Lmt.Commons/issues/54)
+- The `Update-Help` and `Save-Help` change listed under Bsn.Host 0.3.1
+  applies to this module as well: its manifest names where its help is
+  downloaded from, so `Update-Help -Module Bsn.Core` works, in Persian
+  too.
+  [#56](https://github.com/BSVN/Lmt.Commons/issues/56)
+
+## [Bsn.SystemManagement 0.3.1] - 2026-12-25
+
+### Fixed
+
+- The help changes listed under Bsn.Host 0.3.1 and Bsn.Core 0.2.0 apply
+  to this module as well: `Update-Help -Module Bsn.SystemManagement
+  -UICulture fa-IR` installs its Persian help
+  ([#56](https://github.com/BSVN/Lmt.Commons/issues/56)), and its culture
+  folders now carry the XML command help, so
+  `Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full` shows the Persian
+  help of the command
+  ([#55](https://github.com/BSVN/Lmt.Commons/issues/55)). Nothing in the
+  module itself changed.
+
+## [Bsn.Common 0.1.3] - 2026-12-25
+
+### Added
+
+- `Import-BsnInteropAssembly` takes `-RelativePath`, for a project with
+  one target per platform: the help window of `Bsn.Core` 0.2.0 loads its
+  assembly through it, from the folder of the running system under
+  `lib`. ([#54](https://github.com/BSVN/Lmt.Commons/issues/54))
+
+### Fixed
+
+- The `Update-Help` and `Save-Help` change listed under Bsn.Host 0.3.1
+  applies to this module as well
+  ([#56](https://github.com/BSVN/Lmt.Commons/issues/56)), and
+  `about_Bsn.Common`, page and topic in both cultures, says that
+  `Bsn.Core` is the one module that does not require it in its manifest
+  ([#54](https://github.com/BSVN/Lmt.Commons/issues/54)).
 
 ## [Bsn.Host 0.3.0] - 2026-12-19
 
@@ -805,3 +849,4 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   - Linux: `systemctl suspend`/`hibernate` with `loginctl` fallback.
   - macOS: `pmset sleepnow`.
   - Remote computers over PowerShell remoting (WinRM/SSH).
+

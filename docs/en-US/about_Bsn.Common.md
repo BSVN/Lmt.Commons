@@ -18,7 +18,7 @@ repository that need `Bsn.Common` declare it in `RequiredModules` and
 import it in their module loader. `Bsn.Core` is the exception: only its
 help window (`Get-BsnHelp -ShowWindow`) needs it, so the module does not
 require it and imports without it - the window looks for a `Bsn.Common`
-0.1.2 or newer when it is asked for, and says so when there is none. It
+0.1.3 or newer when it is asked for, and says so when there is none. It
 is published to the PowerShell Gallery so the dependency resolves for
 end users:
 
