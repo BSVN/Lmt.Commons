@@ -35,6 +35,43 @@ Install-Module -Name Bsn.Common
 `Bsn.*`) به‌جای نسخه‌های تکراری، از یک پیاده‌سازی آزمودهٔ مشترک استفاده
 کنند.
 
+## به‌روزرسانی راهنما
+
+راهنمای این ماژول در دو فرهنگ عرضه می‌شود: `en-US` (انگلیسی) و `fa-IR`
+(فارسی)، و می‌توان آن را از
+[سایت راهنمای آنلاین](https://bsvn.github.io/Lmt.Commons/) دریافت کرد:
+
+```powershell
+Update-Help -Module Bsn.Common -UICulture en-US
+Update-Help -Module Bsn.Common -UICulture fa-IR
+```
+
+راهنمای قابل‌به‌روزرسانی از Bsn.Common نسخه‌ی 0.1.3 آغاز می‌شود. دستور
+`Update-Help` همهٔ نسخه‌های نصب‌شدهٔ یک ماژول را بررسی می‌کند و نسخه‌های
+پیش از آن در manifest خود آدرسی برای راهنما ندارند: تا زمانی که یکی از
+آن‌ها کنار نسخه‌ی جدیدتر نصب باشد، `Update-Help` برای کل ماژول شکست
+می‌خورد، هرچند تازه‌ترین نسخه از آن پشتیبانی می‌کند، و پیام
+*«The specified module does not support updatable help»* را می‌دهد.
+دستور `Update-Module` نسخه‌های قدیمی‌تر را نگه می‌دارد؛ پس نخست آن‌ها را
+حذف کنید:
+
+```powershell
+Get-InstalledModule Bsn.Common -AllVersions |
+    Sort-Object Version -Descending | Select-Object -Skip 1 |
+    Uninstall-Module
+```
+
+بدون `-AllVersions`، دستور `Get-InstalledModule` فقط تازه‌ترین نسخه را
+فهرست می‌کند. اگر `Update-Help` پس از آن هم با همان پیام شکست بخورد،
+یک نسخه‌ی قدیمی‌تر روی مسیر ماژول هست که PowerShellGet آن را نصب نکرده
+است:
+`Get-Module -ListAvailable Bsn.Common` همهٔ نسخه‌ها و محل هرکدام را نشان
+می‌دهد؛ پوشهٔ نسخه‌ی قدیمی‌تر را دستی حذف کنید.
+
+یک نشست، نسخه‌ای از ماژول را که پیش‌تر بارگذاری کرده نگه می‌دارد. پس از
+`Update-Module`، پیش از خواندن راهنمای جدید، یک نشست تازه باز کنید یا
+ماژول را از نشست حذف کنید (`Remove-Module Bsn.Common`).
+
 ## استفاده از enum بومی `BsnOperatingSystem`
 
 این enum یک enum بومی PowerShell است که در `Bsn.Common.psm1` تعریف شده
