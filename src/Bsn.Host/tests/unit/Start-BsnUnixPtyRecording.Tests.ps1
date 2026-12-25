@@ -107,8 +107,8 @@ BeforeAll {
             $env:PATH = $shimDirectory + [System.IO.Path]::PathSeparator + $env:PATH
             $env:BSN_TEST_SCRIPT_ARGS = $argsPath
             $outputs = @(& (Get-Module -Name 'Bsn.Host') {
-                param($c, $p, $v, $r) Start-BsnUnixPtyRecording -Command $c -CastPath $p -CastVersion $v -ShellName 'sh' -RecordInput:$r
-            } $Command $castPath $CastVersion $RecordInput.IsPresent 3>&1)
+                    param($c, $p, $v, $r) Start-BsnUnixPtyRecording -Command $c -CastPath $p -CastVersion $v -ShellName 'sh' -RecordInput:$r
+                } $Command $castPath $CastVersion $RecordInput.IsPresent 3>&1)
         }
         finally {
             $env:PATH = $previousPath

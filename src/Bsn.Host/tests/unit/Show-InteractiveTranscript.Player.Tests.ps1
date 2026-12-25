@@ -452,7 +452,7 @@ Describe 'Format-BsnPlayerStatus' {
 
             return & $script:HostModule {
                 param($p, $i, $g, $w, $playerMode)
-Set-StrictMode -Version Latest
+                Set-StrictMode -Version Latest
                 Format-BsnPlayerStatus -Play $p -Info $i -Glyphs $g -Width $w -ConsoleHeight 30 -Player:$playerMode
             } $Play $script:Info $Glyphs $Width $Player.IsPresent
         }
@@ -713,7 +713,7 @@ Describe 'Format-BsnPlayerChromeSequence' {
         $unicode = & $script:HostModule { Set-StrictMode -Version Latest; Get-BsnPlayerGlyphSet -Unicode }
         $sequence = & $script:HostModule {
             param($p, $i, $g)
-Set-StrictMode -Version Latest
+            Set-StrictMode -Version Latest
             Format-BsnPlayerChromeSequence -Kind 'Draw' -Height 30 -Rows 1 -Play $p -Info $i -Glyphs $g -Width 80
         } (Get-PlayState -Mode 'Paused' -Speed 1.5) $script:Info $unicode
         $row = [regex]::Match($sequence, ('(?<=1H).*?(?={0}8)' -f [regex]::Escape($script:Escape))).Value

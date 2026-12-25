@@ -6,6 +6,29 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **PSScriptAnalyzer now runs a pinned ruleset that includes the style
+  rules** (braces, indentation, whitespace, assignment alignment), on
+  every module, in the `Analyze` task of `build.ps1` and in the VS Code
+  PowerShell extension alike: the ruleset lives in
+  `PSScriptAnalyzerSettings.psd1` at the repository root, the name the
+  extension picks up by itself and the path the build passes with
+  `-Settings`. PSScriptAnalyzer's default settings run no style rule at
+  all (measured: a probe full of misindentation, lowercase command names
+  and one-line blocks raises only alias and `Write-Host` findings), so
+  the repository passed its analyzer gate without anything checking
+  style. Findings at Error and Warning severity keep failing the build;
+  Information-severity findings (missing comment help, undeclared output
+  types) stay advisory. The existing code was brought in line with the
+  now-enforced rules (whitespace and indentation only; no behavior
+  change), and every deliberate rule exclusion carries its measured
+  reason in the settings file - `PSUseCorrectCasing` stays off because
+  its per-command `Get-Command` lookups trip the parallel-rule execution
+  race of PowerShell/PSScriptAnalyzer#2229 (measured here: 2 of 10 runs
+  crashed with it enabled, 0 of 12 without it).
+  [#50](https://github.com/BSVN/Lmt.Commons/issues/50)
+
 ## [Bsn.Host 0.3.1] - 2026-12-25
 
 ### Fixed

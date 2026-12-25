@@ -358,7 +358,7 @@ function Get-BsnHelp {
         # several parameter names at once, one request per name.
         # (.Keys -contains rather than ContainsKey(): see
         # Get-BsnHelpNativeParameter.)
-        $requests = @(,$nativeArguments)
+        $requests = @(, $nativeArguments)
         if ($PSBoundParameters.Keys -contains 'Parameter' -and -not $nativeTakesParameterArray) {
             $requests = @(
                 foreach ($parameterName in $Parameter) {
