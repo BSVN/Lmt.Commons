@@ -101,6 +101,30 @@ copying an existing module by hand:
 
 - `Analyze` runs PSScriptAnalyzer at Severity Error+Warning over the whole
   module folder including tests. Any finding fails the build.
+- The ruleset is pinned by `PSScriptAnalyzerSettings.psd1` at the repository
+  root (issue #50), passed with `-Settings` by the Analyze task and picked
+  up by the VS Code PowerShell extension by its file name (that name is
+  the extension's default `powershell.scriptAnalysis.settingsPath`), so
+  the editor and CI enforce the same rules. It enables the style rules
+  (braces, indentation, whitespace, assignment alignment) that
+  PSScriptAnalyzer's default settings leave off - measured: a probe script
+  full of misindentation, lowercase command names and one-line blocks
+  raises only alias and Write-Host findings without a settings file.
+  Information-severity findings (PSProvideCommentHelp,
+  PSUseOutputTypeCorrectly) are advisory, never build-breaking. Every
+  deliberate exclusion (PSUseCorrectCasing, compatibility rules, DSC
+  rules, line length, constant-string quotes) carries its reason in the
+  settings file; adopt new PSScriptAnalyzer rules there deliberately,
+  never silently.
+- `Invoke-ScriptAnalyzer -Fix` (PSA 1.25.0) has three traps, each measured:
+  run it per `.ps1`/`.psm1` file, never on a module folder - in folder mode
+  it also runs the style rules on the about topics parsed as PowerShell and
+  rewrites them (content de-indented, BOM added, Persian topics included);
+  it writes every file it touches as UTF-8 with a BOM, which the repository
+  does not keep (strip the BOM back, except on the files that legitimately
+  carry one); and it scaffolds template comment-based help
+  ("Short description") for PSProvideCommentHelp findings, including into
+  the no-help test fixture - review the diff before committing.
 - Test fixtures with hardcoded computer names trip
   `PSAvoidUsingComputerNameHardcoded`; suppress per test file with the
   script-level attribute + empty `param()` at the top (see
