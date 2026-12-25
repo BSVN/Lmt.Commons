@@ -254,6 +254,12 @@ culture. The sessions are closed when `Bsn.Core` is removed.
 
 - Modules you imported from the PowerShell module path are found in the
   help session automatically.
+- A command is resolved to the version of its module that your session
+  has loaded. A session that loaded a `Bsn.*` module before it was
+  updated keeps the older version, which has no Persian command help,
+  and `Get-BsnHelp` shows its English help. After `Update-Module`, open
+  a new session, or remove the module with `Remove-Module`, before you
+  ask for its help in another culture.
 - A module you imported from somewhere else (a source checkout, for
   example) is made available there by its path. The help session is
   rebuilt when you import such a module again, so edited help files are

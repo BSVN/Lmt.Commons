@@ -43,6 +43,37 @@ XML (MAML) help files built from the Persian cmdlet pages of this site.
 `Get-BsnHelp about_Bsn.Core -UICulture fa-IR` shows the one,
 `Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full` the other.
 
+## Updating the help of the `Bsn.*` modules
+
+Updatable help starts with Bsn.Common 0.1.3, Bsn.Core 0.2.0, Bsn.Host
+0.3.1 and Bsn.SystemManagement 0.3.1; the help of each can be updated
+in `en-US` and `fa-IR` from the
+[online help site](https://bsvn.github.io/Lmt.Commons/):
+
+```powershell
+Update-Help -Module Bsn.Core -UICulture fa-IR
+```
+
+`Update-Help` examines every installed version of a module, and a
+version from before those has no help location: while an older one is
+still installed beside the newer one, `Update-Help` fails for the whole
+module, although the newest version supports it, with the message
+*"The specified module does not support updatable help"*.
+`Update-Module` keeps the older versions, so remove them first, for
+every `Bsn.*` module you have:
+
+```powershell
+Get-InstalledModule Bsn.Core -AllVersions |
+    Sort-Object Version -Descending | Select-Object -Skip 1 |
+    Uninstall-Module
+```
+
+Without `-AllVersions`, `Get-InstalledModule` lists the newest version
+only. If `Update-Help` still fails with that message afterwards, an
+older copy is on the module path that PowerShellGet did not install:
+`Get-Module -ListAvailable Bsn.Core` shows every copy and where it is;
+delete the folder of the older one.
+
 ## What -UICulture affects
 
 Without `-UICulture`, `Get-BsnHelp` behaves exactly like `Get-Help`. With
@@ -79,6 +110,12 @@ the language of your session. The help sessions are closed when
 
 - Modules you imported from the PowerShell module path are found in the
   help session automatically.
+- A command is resolved to the version of its module that your session
+  has loaded. A session that loaded a `Bsn.*` module before it was
+  updated keeps the older version, which has no Persian command help,
+  and `Get-BsnHelp` shows its English help. After `Update-Module`, open
+  a new session, or remove the module with `Remove-Module`, before you
+  ask for its help in another culture.
 - A module you imported from somewhere else, a source checkout for
   example, is made available there by its path. The help session is
   rebuilt when you import such a module again, so edited help files are
