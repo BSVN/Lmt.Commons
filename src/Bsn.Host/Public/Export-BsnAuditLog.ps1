@@ -340,8 +340,8 @@ function Export-BsnAuditLog {
                 Local7 = 23
             }
             $frames = @($records | ForEach-Object -Process {
-                ConvertTo-BsnSyslogMessage -Record $_ -FacilityNumber $facilityNumbers[$Facility] -StructuredDataId $StructuredDataId
-            })
+                    ConvertTo-BsnSyslogMessage -Record $_ -FacilityNumber $facilityNumbers[$Facility] -StructuredDataId $StructuredDataId
+                })
             Send-BsnAuditSyslog -Frames $frames -Server $Server -Port $Port -Transport $Transport
             return
         }
@@ -359,8 +359,8 @@ function Export-BsnAuditLog {
         }
 
         $envelopes = @($records | ForEach-Object -Process {
-            ConvertTo-BsnSplunkEvent -Record $_ -Sourcetype $Sourcetype -Index $Index
-        })
+                ConvertTo-BsnSplunkEvent -Record $_ -Sourcetype $Sourcetype -Index $Index
+            })
         $payloads = for ($batchStart = 0; $batchStart -lt $envelopes.Count; $batchStart += $BatchSize) {
             $batchEnd = [math]::Min($batchStart + $BatchSize - 1, $envelopes.Count - 1)
             ($envelopes[$batchStart..$batchEnd] -join "`n")

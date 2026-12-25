@@ -67,12 +67,12 @@ function Select-BsnSessionOutput {
 
     $length = $Bytes.Length
     if ($length -eq 0) {
-        return ,([byte[]]@())
+        return , ([byte[]]@())
     }
 
     # Does the first line read like the start message?
     $startIsMessage = ($length -ge $startMessage.Length) -and
-        ($ascii.GetString($Bytes, 0, $startMessage.Length) -ceq $startMessage)
+    ($ascii.GetString($Bytes, 0, $startMessage.Length) -ceq $startMessage)
     $startIsMessage = $startIsMessage -and (($TimedBytes -lt 0) -or ($TimedBytes -lt $length))
 
     # Where does the last line begin, and does it read like the done
@@ -98,7 +98,7 @@ function Select-BsnSessionOutput {
         $lastLineStart = 0
     }
     $doneIsMessage = ($lastLineStart -ge 0) -and ($lastByte - $lastLineStart + 1 -ge $doneMessage.Length) -and
-        ($ascii.GetString($Bytes, $lastLineStart, $doneMessage.Length) -ceq $doneMessage)
+    ($ascii.GetString($Bytes, $lastLineStart, $doneMessage.Length) -ceq $doneMessage)
 
     if ($TimedBytes -lt 0) {
         # Without a timing log, only both ends together mark the messages.
@@ -128,13 +128,13 @@ function Select-BsnSessionOutput {
     }
 
     if (($start -eq 0) -and ($end -eq $length)) {
-        return ,$Bytes
+        return , $Bytes
     }
     $count = $end - $start
     if ($count -le 0) {
-        return ,([byte[]]@())
+        return , ([byte[]]@())
     }
     $output = [byte[]]::new($count)
     [System.Array]::Copy($Bytes, $start, $output, 0, $count)
-    return ,$output
+    return , $output
 }

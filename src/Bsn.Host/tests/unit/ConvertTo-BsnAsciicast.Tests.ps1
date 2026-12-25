@@ -359,7 +359,7 @@ Describe 'ConvertTo-BsnAsciicast' {
 
             $logText = 'START-MARKER' + "`r`n" + `
                 "$esc[14t" + "$esc[6n" + "$esc[?u" + "$esc[>0q" + "$esc]11;?$bel" + `
-                ([string][char]0x256D) + ($box * 30) + ([string][char]0x256E) + "`r`n" + `
+            ([string][char]0x256D) + ($box * 30) + ([string][char]0x256E) + "`r`n" + `
                 'END-MARKER'
             [System.IO.File]::WriteAllBytes($outputPath, [System.Text.Encoding]::UTF8.GetBytes($logText))
 

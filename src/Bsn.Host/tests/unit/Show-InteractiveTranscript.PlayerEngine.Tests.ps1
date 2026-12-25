@@ -102,7 +102,7 @@ catch {
         $console = $script:Console
         $output = & $script:HostModule {
             param($span, $info, $glyphs, $console, $speed, $idle, $playerMode, $progress, $loop)
-Set-StrictMode -Version Latest
+            Set-StrictMode -Version Latest
             Invoke-BsnPlayerPlayback -Span $span -Info $info -Glyphs $glyphs -Console $console -Speed $speed -IdleTimeLimit $idle -Player:$playerMode -Progress:$progress -LoopCount $loop -Verbose 4>&1
         } $Window.Span $Window.Info $glyphs $console $Speed $IdleTimeLimit $Player.IsPresent $Progress.IsPresent $LoopCount
         if ($VerboseLog.IsPresent) {
@@ -126,7 +126,7 @@ Set-StrictMode -Version Latest
     }
 
     function Get-OutputText {
-        return (-join @($script:Written | Where-Object { $_.Kind -eq 'Output' } | ForEach-Object -Process { $_.Text }))
+        return ( -join @($script:Written | Where-Object { $_.Kind -eq 'Output' } | ForEach-Object -Process { $_.Text }))
     }
 
     # Emission times on the fake clock: the clock advances in whole
@@ -873,9 +873,9 @@ Describe 'Show-InteractiveTranscript (player parameters)' {
         Mock Invoke-BsnPlayerPlayback -ModuleName 'Bsn.Host' {
             param($Span, $Info, $Glyphs, $Console, $Speed, $IdleTimeLimit, $Player, $Progress, $LoopCount)
             $script:PlayerCalls.Add(@{
-                Span = $Span; Info = $Info; Glyphs = $Glyphs; Console = $Console; Speed = $Speed
-                IdleTimeLimit = $IdleTimeLimit; Player = $Player.IsPresent; Progress = $Progress.IsPresent; LoopCount = $LoopCount
-            })
+                    Span = $Span; Info = $Info; Glyphs = $Glyphs; Console = $Console; Speed = $Speed
+                    IdleTimeLimit = $IdleTimeLimit; Player = $Player.IsPresent; Progress = $Progress.IsPresent; LoopCount = $LoopCount
+                })
         }
         Mock Invoke-BsnRawCastPlayback -ModuleName 'Bsn.Host' {
             param($Events, $StartTime, $Speed, $IdleTimeLimit, $LoopCount)
@@ -1019,13 +1019,13 @@ Describe 'Show-InteractiveTranscript (raw replay through the console seam)' {
         Show-InteractiveTranscript -Path $script:CastPath -Speed 100
 
         @($script:Written | ForEach-Object -Process { $_.Kind } | Select-Object -Unique) | Should -Be 'Output'
-        (-join @($script:Written | ForEach-Object -Process { $_.Text })) | Should -Be 'ABCDEFGHIJKL'
+        ( -join @($script:Written | ForEach-Object -Process { $_.Text })) | Should -Be 'ABCDEFGHIJKL'
     }
 
     It 'writes only the window, repeated as asked' {
         Show-InteractiveTranscript -Path $script:CastPath -Speed 100 -Start 00:00:02 -End 00:00:04 -LoopCount 2
 
-        (-join @($script:Written | ForEach-Object -Process { $_.Text })) | Should -Be ('CDE' * 2)
+        ( -join @($script:Written | ForEach-Object -Process { $_.Text })) | Should -Be ('CDE' * 2)
         @($script:Written | Where-Object { $_.Kind -ne 'Output' }).Count | Should -Be 0
     }
 
@@ -1048,7 +1048,7 @@ Describe 'Show-InteractiveTranscript (raw replay through the console seam)' {
         Show-InteractiveTranscript -Path $script:CastPath -IdleTimeLimit 0.004
 
         (@($script:Sleeps | Where-Object { $_ -ne 4 })).Count | Should -Be 0 -Because 'every gap is cut to the 4 ms limit'
-        (-join @($script:Written | ForEach-Object -Process { $_.Text })).EndsWith('ABCDEFGHIJKL') | Should -BeTrue -Because 'the clamp changes timing only, never the output'
+        ( -join @($script:Written | ForEach-Object -Process { $_.Text })).EndsWith('ABCDEFGHIJKL') | Should -BeTrue -Because 'the clamp changes timing only, never the output'
     }
 }
 

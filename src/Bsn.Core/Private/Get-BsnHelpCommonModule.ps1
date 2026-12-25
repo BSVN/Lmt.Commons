@@ -55,9 +55,9 @@ function Get-BsnHelpCommonModule {
     $loadsByRelativePath = {
         param($module)
         return (& $module {
-            $loader = Get-Command -Name 'Import-BsnInteropAssembly' -ErrorAction 'SilentlyContinue'
-            return ($null -ne $loader -and $loader.Parameters.ContainsKey('RelativePath'))
-        })
+                $loader = Get-Command -Name 'Import-BsnInteropAssembly' -ErrorAction 'SilentlyContinue'
+                return ($null -ne $loader -and $loader.Parameters.ContainsKey('RelativePath'))
+            })
     }
 
     $loaded = @(Get-Module -Name 'Bsn.Common' | Sort-Object -Property Version -Descending)

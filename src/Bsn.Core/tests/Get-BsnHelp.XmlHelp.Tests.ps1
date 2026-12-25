@@ -91,7 +91,7 @@ BeforeAll {
         return (@($HelpObject.PSObject.TypeNames) -join '|')
     }
 
-function Register-BsnTestFakeCopy {
+    function Register-BsnTestFakeCopy {
         # A module folder and what Bsn.Core keeps about a help-only copy of
         # it (Import-BsnHelpXmlCopy), without making a copy: a folder with a
         # root module file, the fact the worker reports for it, and an
@@ -144,10 +144,10 @@ function Register-BsnTestFakeCopy {
         param($Session, $Fact, [string]$ResolvesTo)
 
         $output = @(& (Get-Module -Name 'Bsn.Core') {
-            param($Session, $Fact, $ResolvesTo)
-            Set-StrictMode -Version Latest
-            Import-BsnHelpXmlCopy -Session $Session -CommandModules @($Fact) -ModulePath $Fact.RootModulePath -ResolvesTo $ResolvesTo -Verbose
-        } $Session $Fact $ResolvesTo 4>&1)
+                param($Session, $Fact, $ResolvesTo)
+                Set-StrictMode -Version Latest
+                Import-BsnHelpXmlCopy -Session $Session -CommandModules @($Fact) -ModulePath $Fact.RootModulePath -ResolvesTo $ResolvesTo -Verbose
+            } $Session $Fact $ResolvesTo 4>&1)
         return [pscustomobject]@{
             # "return $null" of the function is one null element in the
             # captured output: nothing returned is an empty list.
@@ -454,7 +454,7 @@ Describe 'The XML help lookup behind Get-BsnHelp' {
         $results = & (Get-Module -Name 'Bsn.Core') {
             param($Xml, $Comment, $Bare)
             Set-StrictMode -Version Latest
-            ,@(
+            , @(
                 (Test-BsnHelpXmlResult -HelpObject $Xml)
                 (Test-BsnHelpXmlResult -HelpObject $Comment)
                 (Test-BsnHelpXmlResult -HelpObject $Bare)
@@ -509,7 +509,7 @@ Describe 'The XML help lookup behind Get-BsnHelp' {
             $powerShell.Commands.Clear()
             $powerShell.Streams.ClearStreams()
             $null = $powerShell.AddCommand($script:HelpWorkerModuleCommand).AddParameter('Name', 'Suspend-Computer')
-            try { ,@($powerShell.Invoke()) } finally { $powerShell.Commands.Clear() }
+            try { , @($powerShell.Invoke()) } finally { $powerShell.Commands.Clear() }
         }
 
         @($facts).Count | Should -Be 2 -Because 'the module and its help-only copy both export the command in the session'
@@ -519,7 +519,7 @@ Describe 'The XML help lookup behind Get-BsnHelp' {
         }
         @($facts | Where-Object -FilterScript { $_.HasCommentHelp }).Count | Should -Be 1 -Because 'the module has the comment-based help, the copy has not'
     }
-It 'stamps a module folder by its newest file, and says so when the folder or its content is missing' {
+    It 'stamps a module folder by its newest file, and says so when the folder or its content is missing' {
         $empty = Join-Path -Path $TestDrive -ChildPath 'stamp-empty'
         $full = Join-Path -Path $TestDrive -ChildPath 'stamp-full'
         $null = New-Item -ItemType Directory -Path $empty, $full -Force
@@ -560,7 +560,7 @@ It 'stamps a module folder by its newest file, and says so when the folder or it
         $stale | Should -BeTrue
     }
 
-It 'does not try a copy again in a session that could not load it' {
+    It 'does not try a copy again in a session that could not load it' {
         # A broken copy must not cost an import attempt on every lookup in
         # the session that saw it fail. The verbose message of the failed
         # load is the witness: nothing else is left behind by one.
