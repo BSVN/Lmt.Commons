@@ -31,6 +31,16 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Recordings carry the run-as identity** (`runas_user` in the
+  capture-time `bsn` block), so the transcript's `RunAs User` line is no
+  longer blank for a recording: `ConvertTo-BsnTranscript` fills it from
+  the recording, and `-RunAsUser` still overrides. On Windows the value
+  is the process identity (`DOMAIN\account`, as Start-Transcript's own
+  line carries it); on Unix it is the account the process runs as. The
+  audit records of `ConvertTo-BsnAuditRecord` / `Export-BsnAuditLog`
+  carry the same value in their session block (`runas_user`, blank for
+  casts without the key). Casts without the key convert exactly as
+  before. [#40](https://github.com/BSVN/Lmt.Commons/issues/40)
 - **The help says how to update it, and what an older installed version
   does to it.** No text told a reader that `Update-Help` works for the
   `Bsn.*` modules since the releases of v0.3.1 (`Bsn.Common` 0.1.3,

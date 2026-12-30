@@ -91,8 +91,9 @@ play and convert recordings keep working there.
 
 Every recording stamps the session context into the cast header at
 capture time, under a `bsn` key: a GUID `session_id` minted when the
-recording starts, the `recorded_by` module version, `host`, `user`,
-`pid`, and the recording PowerShell's `psversion`/`psedition`. The
+recording starts, the `recorded_by` module version, `host`, `user`, the
+run-as identity `runas_user`, `pid`, and the recording PowerShell's
+`psversion`/`psedition`. The
 asciicast spec treats unknown header keys as ignorable, so such casts
 remain fully ecosystem-compatible (`asciinema` plays them untouched).
 Downstream consumers derive the session context from the recording:

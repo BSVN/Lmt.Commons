@@ -86,11 +86,11 @@ LONG DESCRIPTION
 
     -HeaderMode Standard (default) mimics Start-Transcript: recordings
     made by Start-InteractiveTranscript carry the engine fields (Username,
-    Machine, Process ID, PSVersion, PSEdition) in the cast header's
-    capture-time bsn block, so they are filled from the recording
+    RunAs User, Machine, Process ID, PSVersion, PSEdition) in the cast
+    header's capture-time bsn block, so they are filled from the recording
     automatically; for other casts they are blank, and each can be
-    supplied as a parameter (-UserName, -ComputerName, -ProcessId,
-    -PSVersion, -Edition). Host Application is derived from the cast
+    supplied as a parameter (-UserName, -RunAsUser, -ComputerName,
+    -ProcessId, -PSVersion, -Edition). Host Application is derived from the cast
     header. -HeaderMode Bsn adds the audit frame: a session id (the
     recorded one when the cast has it), recorded-by version, terminal
     size, cast file path and the SHA-256 of the cast the text was

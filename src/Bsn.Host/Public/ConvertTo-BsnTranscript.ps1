@@ -39,9 +39,9 @@
 
     Recordings made by Start-InteractiveTranscript stamp the session
     context into the cast header at capture time - a GUID session id,
-    recorded-by version, host, user, process id and PowerShell
-    version/edition - under a 'bsn' key. The asciicast spec treats
-    unknown header keys as ignorable, so such casts stay fully
+    recorded-by version, host, user, run-as identity, process id and
+    PowerShell version/edition - under a 'bsn' key. The asciicast spec
+    treats unknown header keys as ignorable, so such casts stay fully
     ecosystem-compatible. This converter consumes the block
     automatically: those fields fill the transcript header (and the Bsn
     audit frame's session id / recorded-by) without parameters, and
@@ -114,7 +114,8 @@
     header's capture-time bsn block when present; blank otherwise.
 
 .PARAMETER RunAsUser
-    Fills the header RunAs User field (blank by default).
+    Overrides the header RunAs User field. Auto-filled from the cast
+    header's capture-time bsn block when present; blank otherwise.
 
 .PARAMETER ComputerName
     Overrides the header Machine field. Auto-filled from the cast header's
@@ -290,6 +291,7 @@ function ConvertTo-BsnTranscript {
         $bsnBlock = Get-BsnObjectProperty -Object $timeline.Header -Name 'bsn'
         $bsnHost = ''
         $bsnUser = ''
+        $bsnRunAsUser = ''
         $bsnPid = ''
         $bsnPsversion = ''
         $bsnPsedition = ''
@@ -300,6 +302,8 @@ function ConvertTo-BsnTranscript {
             if ($null -ne $probeValue) { $bsnHost = [string]$probeValue }
             $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'user'
             if ($null -ne $probeValue) { $bsnUser = [string]$probeValue }
+            $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'runas_user'
+            if ($null -ne $probeValue) { $bsnRunAsUser = [string]$probeValue }
             $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'pid'
             if ($null -ne $probeValue) { $bsnPid = [string]$probeValue }
             $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'psversion'
@@ -400,6 +404,7 @@ function ConvertTo-BsnTranscript {
         # Field resolution order: explicit parameter -> capture-time bsn block
         # -> blank / derived (casts without the block keep the old behavior).
         $usernameText = if ($UserName) { $UserName } else { $bsnUser }
+        $runAsUserText = if ($RunAsUser) { $RunAsUser } else { $bsnRunAsUser }
         $machineText = if ($ComputerName) { $ComputerName } else { $bsnHost }
         $processIdText = if ($ProcessId) { $ProcessId } else { $bsnPid }
         $psVersionText = if ($PSVersion) { $PSVersion } else { $bsnPsversion }
@@ -439,7 +444,7 @@ function ConvertTo-BsnTranscript {
         $transcriptLines.Add('PowerShell transcript start')
         $transcriptLines.Add('Start time: ' + $startTimeText)
         $transcriptLines.Add('Username: ' + $usernameText)
-        $transcriptLines.Add('RunAs User: ' + $RunAsUser)
+        $transcriptLines.Add('RunAs User: ' + $runAsUserText)
         $transcriptLines.Add('Machine: ' + $machineText)
         $transcriptLines.Add('Host Application: ' + $hostApplicationText)
         $transcriptLines.Add('Process ID: ' + $processIdText)

@@ -31,12 +31,11 @@ and PowerShell 7, on every operating system.
 
 `-HeaderMode Standard` (default) mimics the Start-Transcript frame. The
 engine-derived fields are not part of the asciicast format. Recordings
-made by `Start-InteractiveTranscript` carry most of them (Username,
+made by `Start-InteractiveTranscript` carry them (Username, RunAs User,
 Machine, Process ID, PSVersion, PSEdition) in the cast header's
 capture-time `bsn` block, and the converter fills those fields from it
 automatically; for other casts they are written blank - real transcripts
-emit blank fields too. RunAs User is always blank unless `-RunAsUser` is
-supplied. Any of these fields can be overridden with its parameter
+emit blank fields too. Any of these fields can be overridden with its parameter
 (`-UserName`, `-RunAsUser`, `-ComputerName`, `-ProcessId`, `-PSVersion`,
 `-Edition`). Host Application is derived from the cast header
 (`command`, else `env.SHELL`) and can be overridden.

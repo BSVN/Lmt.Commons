@@ -128,7 +128,7 @@ BeforeAll {
     # metadata block in its header.
     $script:MetadataCastPath = Join-Path -Path $TestDrive -ChildPath 'metadata.cast'
     Set-Content -LiteralPath $script:MetadataCastPath -Value @'
-{"version": 2, "width": 80, "height": 24, "timestamp": 1793895000, "env": {"SHELL": "pwsh", "TERM": "xterm-256color"}, "bsn": {"session_id": "0f8a1b2c-3d4e-4f50-8192-a3b4c5d6e7f8", "recorded_by": "bsn.host 0.3.0", "host": "ws01", "user": "jdoe", "pid": 4242, "psversion": "7.6.9", "psedition": "Core"}}
+{"version": 2, "width": 80, "height": 24, "timestamp": 1793895000, "env": {"SHELL": "pwsh", "TERM": "xterm-256color"}, "bsn": {"session_id": "0f8a1b2c-3d4e-4f50-8192-a3b4c5d6e7f8", "recorded_by": "bsn.host 0.3.0", "host": "ws01", "user": "jdoe", "runas_user": "CONTOSO\\admin", "pid": 4242, "psversion": "7.6.9", "psedition": "Core"}}
 [0, "o", "hello\r\n"]
 '@ -NoNewline
 }
@@ -496,6 +496,7 @@ Describe 'ConvertTo-BsnTranscript' {
         It 'auto-fills the engine fields from the capture-time bsn block' {
             $result = ConvertTo-BsnTranscript -Path $script:MetadataCastPath
             $result | Should -BeLike '*Username: jdoe*'
+            $result | Should -BeLike '*RunAs User: CONTOSO\admin*'
             $result | Should -BeLike '*Machine: ws01*'
             $result | Should -BeLike '*Process ID: 4242*'
             $result | Should -BeLike '*PSVersion: 7.6.9*'
@@ -509,8 +510,9 @@ Describe 'ConvertTo-BsnTranscript' {
         }
 
         It 'lets explicit parameters override the bsn block' {
-            $result = ConvertTo-BsnTranscript -Path $script:MetadataCastPath -UserName 'override' -ComputerName 'other01' -HeaderMode Bsn -SessionId 'norm-1'
+            $result = ConvertTo-BsnTranscript -Path $script:MetadataCastPath -UserName 'override' -RunAsUser 'override-runas' -ComputerName 'other01' -HeaderMode Bsn -SessionId 'norm-1'
             $result | Should -BeLike '*Username: override*'
+            $result | Should -BeLike '*RunAs User: override-runas*'
             $result | Should -BeLike '*Machine: other01*'
             $result | Should -BeLike '*Session Id: norm-1*'
         }

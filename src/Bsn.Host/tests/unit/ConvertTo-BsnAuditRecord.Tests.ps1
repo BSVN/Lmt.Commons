@@ -74,7 +74,7 @@ BeforeAll {
     # metadata block in its header.
     $script:MetadataAuditCastPath = Join-Path -Path $TestDrive -ChildPath 'metadata-audit.cast'
     @(
-        '{"version": 2, "width": 80, "height": 24, "timestamp": 1793895000, "bsn": {"session_id": "0f8a1b2c-3d4e-4f50-8192-a3b4c5d6e7f8", "recorded_by": "bsn.host 0.3.0", "host": "ws01", "user": "jdoe"}}'
+        '{"version": 2, "width": 80, "height": 24, "timestamp": 1793895000, "bsn": {"session_id": "0f8a1b2c-3d4e-4f50-8192-a3b4c5d6e7f8", "recorded_by": "bsn.host 0.3.0", "host": "ws01", "user": "jdoe", "runas_user": "CONTOSO\\admin"}}'
         ('[0.1, "o", {0}]' -f ("hello`r`n" | ConvertTo-Json -Compress))
     ) | Set-Content -LiteralPath $script:MetadataAuditCastPath
 
@@ -225,6 +225,7 @@ Describe 'ConvertTo-BsnAuditRecord' {
             $open.session.recorded_by | Should -Be 'bsn.host 0.3.0'
             $open.session.host | Should -Be 'ws01'
             $open.session.user | Should -Be 'jdoe'
+            $open.session.runas_user | Should -Be 'CONTOSO\admin'
         }
 
         It 'lets explicit parameters override the bsn block' {
@@ -239,6 +240,7 @@ Describe 'ConvertTo-BsnAuditRecord' {
             $record = ConvertTo-BsnAuditRecord -Path $script:AuditCastPath | Select-Object -First 1
             $castHash = Get-BsnTestFileHash -File $script:AuditCastPath
             $record.session.host | Should -Be ''
+            $record.session.runas_user | Should -Be ''
             $record.session.id | Should -Be ('bsn-' + $castHash.Substring(0, 12))
         }
     }

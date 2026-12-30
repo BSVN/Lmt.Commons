@@ -22,6 +22,7 @@ BeforeAll {
         RecordedBy = 'bsn.host 0.3.0'
         ComputerName = 'ws01'
         UserName = 'jdoe'
+        RunAsUser = 'CONTOSO\admin'
         ProcessId = 4242
         PSVersion = '7.6.9'
         Edition = 'Core'
@@ -274,6 +275,7 @@ Describe 'ConvertTo-BsnAsciicast' {
             $header.bsn.recorded_by | Should -Be 'bsn.host 0.3.0'
             $header.bsn.host | Should -Be 'ws01'
             $header.bsn.user | Should -Be 'jdoe'
+            $header.bsn.runas_user | Should -Be 'CONTOSO\admin'
             $header.bsn.pid | Should -Be 4242
             $header.bsn.psversion | Should -Be '7.6.9'
             $header.bsn.psedition | Should -Be 'Core'
@@ -448,11 +450,12 @@ Describe 'AuditMetadata from PowerShell' {
         $headerLine = [Bsn.Host.Interop.CastJson]::Header(2, 80, 24, 1793895000, 'shell', 'title', $script:FullMetadata)
 
         $block = ($headerLine | ConvertFrom-Json).bsn
-        (@($block.PSObject.Properties.Name) -join ',') | Should -Be 'session_id,recorded_by,host,user,pid,psversion,psedition'
+        (@($block.PSObject.Properties.Name) -join ',') | Should -Be 'session_id,recorded_by,host,user,runas_user,pid,psversion,psedition'
         $block.session_id | Should -Be '0f8a1b2c-3d4e-4f50-8192-a3b4c5d6e7f8'
         $block.recorded_by | Should -Be 'bsn.host 0.3.0'
         $block.host | Should -Be 'ws01'
         $block.user | Should -Be 'jdoe'
+        $block.runas_user | Should -Be 'CONTOSO\admin'
         $block.pid | Should -Be 4242
         $block.psversion | Should -Be '7.6.9'
         $block.psedition | Should -Be 'Core'

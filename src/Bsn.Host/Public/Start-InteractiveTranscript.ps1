@@ -232,11 +232,35 @@ function Start-InteractiveTranscript {
         if ($owningModule -and $owningModule.Version) {
             $recordedBy = 'bsn.host {0}' -f $owningModule.Version
         }
+
+        # The run-as identity: the account the process actually runs as, the
+        # equivalent of Start-Transcript's 'RunAs User' line. It differs from
+        # the account that started the session exactly when the session runs
+        # under another account - the case an audit cares about. On Windows
+        # that is the process identity (DOMAIN\account, carrying the domain
+        # the bare user name does not); on Unix the process identity is the
+        # account it runs as, which the environment reports.
+        $runAsUserText = if ($platform -eq [BsnOperatingSystem]::Windows) {
+            # WindowsIdentity is Windows-only: where the Windows principal is
+            # not available on the host, the process user is the run-as
+            # identity.
+            try {
+                [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+            }
+            catch {
+                [Environment]::UserName
+            }
+        }
+        else {
+            [Environment]::UserName
+        }
+
         $auditMetadata = [Bsn.Host.Interop.AuditMetadata]@{
             SessionId    = [guid]::NewGuid().ToString()
             RecordedBy   = $recordedBy
             ComputerName = [System.Net.Dns]::GetHostName()
             UserName     = [Environment]::UserName
+            RunAsUser    = $runAsUserText
             ProcessId    = $PID
             PSVersion    = $PSVersionTable.PSVersion.ToString()
             Edition      = [string]$PSVersionTable.PSEdition
