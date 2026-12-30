@@ -35,8 +35,7 @@ made by `Start-InteractiveTranscript` carry them (Username, RunAs User,
 Machine, Process ID, PSVersion, PSEdition) in the cast header's
 capture-time `bsn` block, and the converter fills those fields from it
 automatically; for other casts they are written blank - real transcripts
-emit blank fields too. Any of these fields can be overridden with its
-parameter
+emit blank fields too. Any of these fields can be overridden with its parameter
 (`-UserName`, `-RunAsUser`, `-ComputerName`, `-ProcessId`, `-PSVersion`,
 `-Edition`). Host Application is derived from the cast header
 (`command`, else `env.SHELL`) and can be overridden.
