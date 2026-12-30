@@ -55,7 +55,11 @@ be reproduced with the `SonarAnalyzer.CSharp` package before a push - see
   bump, rename, tag, and GitHub Release happen together in the single release
   step.
 - **PSScriptAnalyzer must stay clean** (Error + Warning severity) across the
-  whole module folder including tests. Keep `.ps1` / `.psm1` files ASCII-only.
+  whole module folder including tests. The ruleset is pinned by
+  `PSScriptAnalyzerSettings.psd1` at the repository root (issue #50); the
+  VS Code PowerShell extension picks it up automatically, so the editor
+  shows the same findings CI enforces. Keep `.ps1` / `.psm1` files
+  ASCII-only.
 - **Cross-edition compatibility**: code must work under Windows PowerShell
   5.1 and PowerShell 7 (see [AGENTS.md](AGENTS.md) for the known pitfalls,
   e.g. `Set-StrictMode` guards, no piping out of `foreach` statements, and

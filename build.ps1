@@ -246,6 +246,12 @@ $taskMap = @{
 
     Analyze = {
         Import-Module -Name PSScriptAnalyzer -ErrorAction 'Stop'
+        # The repository's own ruleset, pinned by PSScriptAnalyzerSettings.psd1
+        # (issue #50): the default settings run no style rule at all, and a
+        # future PSScriptAnalyzer release must not silently change what the
+        # gate enforces. The file is also the one the VS Code PowerShell
+        # extension picks up, so the editor and CI agree.
+        $analyzerSettingsPath = Join-Path -Path $repoRoot -ChildPath 'PSScriptAnalyzerSettings.psd1'
         foreach ($module in (Get-BuildModule)) {
             Write-Host ("==> Analyzing {0}" -f $module.Name)
             # PSScriptAnalyzer imports the module it analyzes (that is how the
@@ -259,7 +265,7 @@ $taskMap = @{
             $previousModulePath = $env:PSModulePath
             $env:PSModulePath = '{0}{1}{2}' -f $sourceDirectory, [System.IO.Path]::PathSeparator, $env:PSModulePath
             try {
-                $findings = @(Invoke-ScriptAnalyzer -Path $module.Path -Recurse -Severity 'Error', 'Warning' -ErrorAction 'Stop')
+                $findings = @(Invoke-ScriptAnalyzer -Path $module.Path -Recurse -Settings $analyzerSettingsPath -Severity 'Error', 'Warning' -ErrorAction 'Stop')
             }
             finally {
                 $env:PSModulePath = $previousModulePath

@@ -35,8 +35,8 @@ BeforeAll {
         # boundary, where PowerShell would hand the caller $null.
         param([string]$Path, [string]$Filter = '*')
 
-        if (-not (Test-Path -LiteralPath $Path)) { return ,@() }
-        return ,@(Get-ChildItem -LiteralPath $Path -File -Filter $Filter | ForEach-Object { $_.Name } | Sort-Object)
+        if (-not (Test-Path -LiteralPath $Path)) { return , @() }
+        return , @(Get-ChildItem -LiteralPath $Path -File -Filter $Filter | ForEach-Object { $_.Name } | Sort-Object)
     }
 
     function Test-BsnRedirectPage {

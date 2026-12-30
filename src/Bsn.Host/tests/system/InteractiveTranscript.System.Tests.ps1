@@ -51,7 +51,7 @@ BeforeAll {
     function Get-BsnCastRawStream {
         param([string]$CastPath)
         $timeline = & $script:HostModule { param($p) Get-BsnCastTimeline -Path $p } $CastPath
-        return (-join ($timeline.Events | Where-Object -FilterScript { $_[1] -eq 'o' } | ForEach-Object -Process { $_[2] }))
+        return ( -join ($timeline.Events | Where-Object -FilterScript { $_[1] -eq 'o' } | ForEach-Object -Process { $_[2] }))
     }
 
     # Normalizes plain text for line-level comparison: strips PID (varies per
@@ -187,8 +187,8 @@ $recordingBlock
 "@
         $resultPath = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ('bsn-systest-result-' + [guid]::NewGuid().ToString('N') + '.json')
         return (Invoke-BsnHiddenRunner -RunnerScript $runner `
-            -RunnerArguments @('-RepoRoot', ('"{0}"' -f $script:RepoRoot), '-ScenarioPath', ('"{0}"' -f $ScenarioPath), '-CastPath', ('"{0}"' -f $CastPath), '-ResultPath', ('"{0}"' -f $resultPath)) `
-            -ResultPath $resultPath -WorkDirectoryPrefix 'bsn-systest-')
+                -RunnerArguments @('-RepoRoot', ('"{0}"' -f $script:RepoRoot), '-ScenarioPath', ('"{0}"' -f $ScenarioPath), '-CastPath', ('"{0}"' -f $CastPath), '-ResultPath', ('"{0}"' -f $resultPath)) `
+                -ResultPath $resultPath -WorkDirectoryPrefix 'bsn-systest-')
     }
 
     function Invoke-BsnSystemRecording {
@@ -249,8 +249,8 @@ Start-Sleep -Seconds 2   # let the terminal's query responses settle
 "@
         $resultPath = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ('bsn-playbackprobe-result-' + [guid]::NewGuid().ToString('N') + '.json')
         return (Invoke-BsnHiddenRunner -RunnerScript $runner `
-            -RunnerArguments @('-RepoRoot', ('"{0}"' -f $script:RepoRoot), '-CastPath', ('"{0}"' -f $CastPath), '-ResultPath', ('"{0}"' -f $resultPath)) `
-            -ResultPath $resultPath -WorkDirectoryPrefix 'bsn-playbackprobe-')
+                -RunnerArguments @('-RepoRoot', ('"{0}"' -f $script:RepoRoot), '-CastPath', ('"{0}"' -f $CastPath), '-ResultPath', ('"{0}"' -f $resultPath)) `
+                -ResultPath $resultPath -WorkDirectoryPrefix 'bsn-playbackprobe-')
     }
 
     # === Issue #20 fixture: a UTF-8 probe file holding query bytes AND a
@@ -267,9 +267,9 @@ Start-Sleep -Seconds 2   # let the terminal's query responses settle
         $probePath = Join-Path -Path $Directory -ChildPath 'probe-utf8.bin'
         $probeText = 'START-MARKER' + "`r`n" + `
             "$esc[14t" + "$esc[6n" + "$esc[?u" + "$esc[>0q" + "$esc]11;?$bel" + `
-            ([string][char]0x256D) + ($box * 30) + ([string][char]0x256E) + "`r`n" + `
-            ([string][char]0x2502) + ' SALAM-MARKER ' + ([string][char]0x2502) + "`r`n" + `
-            ([string][char]0x2570) + ($box * 30) + ([string][char]0x256F) + "`r`n" + `
+        ([string][char]0x256D) + ($box * 30) + ([string][char]0x256E) + "`r`n" + `
+        ([string][char]0x2502) + ' SALAM-MARKER ' + ([string][char]0x2502) + "`r`n" + `
+        ([string][char]0x2570) + ($box * 30) + ([string][char]0x256F) + "`r`n" + `
             'END-MARKER'
         [System.IO.File]::WriteAllBytes($probePath, [System.Text.Encoding]::UTF8.GetBytes($probeText))
 
@@ -599,14 +599,16 @@ Write-Output 'UTF8-BURST-DONE'
 
             $themePath = if ($env:POSH_THEMES_PATH) {
                 Join-Path -Path $env:POSH_THEMES_PATH -ChildPath 'atomic.omp.json'
-            } else {
+            }
+            else {
                 # Try a known install location
                 Join-Path -Path "$env:LOCALAPPDATA\Programs\oh-my-posh\themes" -ChildPath 'atomic.omp.json'
             }
 
             $themeBlock = if (Test-Path -LiteralPath $themePath) {
                 " --config `"$themePath`""
-            } else {
+            }
+            else {
                 ''  # use the default theme
             }
 
@@ -873,10 +875,10 @@ opencode
             $liveProbePath = Join-Path -Path $TestDrive -ChildPath 'liveview-probe.bin'
             $thinRule = [string][char]0x2500
             $liveProbeText = 'LIVE-HEAD' + "`r`n" +
-                ([string][char]0x256D) + ($thinRule * 20) + ([string][char]0x256E) + "`r`n" +
-                ([string][char]0x2502) + ' LIVE-MARKER ' + ([string][char]0x2502) + "`r`n" +
-                ([string][char]0x2570) + ($thinRule * 20) + ([string][char]0x256F) + "`r`n" +
-                'LIVE-TAIL'
+            ([string][char]0x256D) + ($thinRule * 20) + ([string][char]0x256E) + "`r`n" +
+            ([string][char]0x2502) + ' LIVE-MARKER ' + ([string][char]0x2502) + "`r`n" +
+            ([string][char]0x2570) + ($thinRule * 20) + ([string][char]0x256F) + "`r`n" +
+            'LIVE-TAIL'
             [System.IO.File]::WriteAllBytes($liveProbePath, [System.Text.Encoding]::UTF8.GetBytes($liveProbeText))
 
             $liveScenarioPath = Join-Path -Path $TestDrive -ChildPath 'liveview-child.ps1'
@@ -984,10 +986,10 @@ Import-Module (Join-Path `$RepoRoot 'src/Bsn.Host/Bsn.Host.psd1') -Force
             $probePath = Join-Path -Path $TestDrive -ChildPath 'playback-probe.bin'
             $rule = [string][char]0x2500
             $probeText = 'PB-HEAD' + "`r`n" +
-                ([string][char]0x256D) + ($rule * 18) + ([string][char]0x256E) + "`r`n" +
-                ([string][char]0x2502) + ' PB-MARKER ' + ([string][char]0x2502) + "`r`n" +
-                ([string][char]0x2570) + ($rule * 18) + ([string][char]0x256F) + "`r`n" +
-                'PB-TAIL'
+            ([string][char]0x256D) + ($rule * 18) + ([string][char]0x256E) + "`r`n" +
+            ([string][char]0x2502) + ' PB-MARKER ' + ([string][char]0x2502) + "`r`n" +
+            ([string][char]0x2570) + ($rule * 18) + ([string][char]0x256F) + "`r`n" +
+            'PB-TAIL'
             [System.IO.File]::WriteAllBytes($probePath, [System.Text.Encoding]::UTF8.GetBytes($probeText))
 
             $childPath = Join-Path -Path $TestDrive -ChildPath 'playback-child.ps1'

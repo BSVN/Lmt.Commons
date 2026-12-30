@@ -29,7 +29,7 @@ Describe 'Select-BsnSessionOutput' {
         $script:Select = {
             param([byte[]]$Bytes, [int]$TimedBytes = -1)
             $kept = & (Get-Module -Name 'Bsn.Host') { param($b, $t) Select-BsnSessionOutput -Bytes $b -TimedBytes $t } $Bytes $TimedBytes
-            return ,([byte[]]$kept)
+            return , ([byte[]]$kept)
         }
         $script:Text = {
             param([byte[]]$Bytes) return $script:Utf8.GetString($Bytes)

@@ -33,9 +33,9 @@ BeforeAll {
     $script:ResolveArguments = {
         param([string]$ScriptPath, [string]$Command)
         return @(& (Get-Module -Name 'Bsn.Host') {
-            param($p, $c, $t, $o)
-            Resolve-BsnScriptInvocation -ScriptPath $p -Command $c -TimingPath $t -OutputPath $o
-        } $ScriptPath $Command '/tmp/t.json' '/tmp/o.log')
+                param($p, $c, $t, $o)
+                Resolve-BsnScriptInvocation -ScriptPath $p -Command $c -TimingPath $t -OutputPath $o
+            } $ScriptPath $Command '/tmp/t.json' '/tmp/o.log')
     }
 }
 

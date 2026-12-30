@@ -1,0 +1,6 @@
+{
+    // The VS Code PowerShell extension runs PSScriptAnalyzer with this
+    // settings file, the same one the Analyze task of build.ps1 uses,
+    // so the editor's findings match the CI gate (issue #50).
+    "powershell.scriptAnalysis.settingsPath": "PSScriptAnalyzerSettings.psd1"
+}

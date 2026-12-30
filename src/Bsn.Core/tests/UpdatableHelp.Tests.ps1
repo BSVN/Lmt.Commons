@@ -99,7 +99,7 @@ BeforeAll {
         param([string]$Path)
 
         $bytes = [System.IO.File]::ReadAllBytes($Path)
-        $stream = New-Object System.IO.MemoryStream(,$bytes)
+        $stream = New-Object System.IO.MemoryStream(, $bytes)
         $reader = New-Object System.IO.BinaryReader($stream)
         $folderData = New-Object System.IO.MemoryStream
         try {
@@ -191,9 +191,9 @@ BeforeAll {
         param($Cabinet, $Entry)
 
         if ($Entry.Length -eq 0) {
-            return ,@()
+            return , @()
         }
-        return ,([byte[]]$Cabinet.FolderData[$Entry.Start..($Entry.Start + $Entry.Length - 1)])
+        return , ([byte[]]$Cabinet.FolderData[$Entry.Start..($Entry.Start + $Entry.Length - 1)])
     }
 
     function Copy-BsnTestModuleTree {
@@ -327,42 +327,42 @@ BeforeAll {
         $requests = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
         $worker = [powershell]::Create()
         $null = $worker.AddScript({
-            param($Listener, $RootPath, $Requests)
+                param($Listener, $RootPath, $Requests)
 
-            $pending = $Listener.GetContextAsync()
-            while ($Listener.IsListening) {
-                if (-not $pending.IsCompleted) {
-                    Start-Sleep -Milliseconds 10
-                    continue
-                }
-                if ($pending.IsCanceled -or $pending.IsFaulted) {
-                    break
-                }
-
-                $context = $pending.Result
-                # Accept the next request before answering this one.
                 $pending = $Listener.GetContextAsync()
+                while ($Listener.IsListening) {
+                    if (-not $pending.IsCompleted) {
+                        Start-Sleep -Milliseconds 10
+                        continue
+                    }
+                    if ($pending.IsCanceled -or $pending.IsFaulted) {
+                        break
+                    }
 
-                $null = $Requests.Add($context.Request.RawUrl)
-                $relativePath = [System.Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
-                $filePath = ''
-                if ($relativePath) {
-                    $filePath = Join-Path -Path $RootPath -ChildPath ($relativePath -replace '/', [System.IO.Path]::DirectorySeparatorChar)
-                }
-                if ($filePath -and $filePath.StartsWith($RootPath + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $filePath -PathType Leaf)) {
-                    $content = [System.IO.File]::ReadAllBytes($filePath)
-                    $context.Response.StatusCode = 200
-                    $context.Response.ContentType = 'application/octet-stream'
-                    $context.Response.ContentLength64 = $content.Length
-                    $context.Response.OutputStream.Write($content, 0, $content.Length)
-                }
-                else {
-                    $context.Response.StatusCode = 404
-                }
+                    $context = $pending.Result
+                    # Accept the next request before answering this one.
+                    $pending = $Listener.GetContextAsync()
 
-                $context.Response.Close()
-            }
-        }).AddArgument($listener).AddArgument($rootPath).AddArgument($requests)
+                    $null = $Requests.Add($context.Request.RawUrl)
+                    $relativePath = [System.Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
+                    $filePath = ''
+                    if ($relativePath) {
+                        $filePath = Join-Path -Path $RootPath -ChildPath ($relativePath -replace '/', [System.IO.Path]::DirectorySeparatorChar)
+                    }
+                    if ($filePath -and $filePath.StartsWith($RootPath + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+                        $content = [System.IO.File]::ReadAllBytes($filePath)
+                        $context.Response.StatusCode = 200
+                        $context.Response.ContentType = 'application/octet-stream'
+                        $context.Response.ContentLength64 = $content.Length
+                        $context.Response.OutputStream.Write($content, 0, $content.Length)
+                    }
+                    else {
+                        $context.Response.StatusCode = 404
+                    }
+
+                    $context.Response.Close()
+                }
+            }).AddArgument($listener).AddArgument($rootPath).AddArgument($requests)
         $pendingResult = $worker.BeginInvoke()
 
         return [pscustomobject]@{
