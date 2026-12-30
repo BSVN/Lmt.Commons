@@ -33,6 +33,7 @@ namespace Bsn.Host.Interop
         private string recordedBy;
         private string computerName;
         private string userName;
+        private string runAsUser;
         private int processId;
         private string psVersion;
         private string edition;
@@ -51,6 +52,7 @@ namespace Bsn.Host.Interop
                     && (this.recordedBy == null)
                     && (this.computerName == null)
                     && (this.userName == null)
+                    && (this.runAsUser == null)
                     && (this.processId == 0)
                     && (this.psVersion == null)
                     && (this.edition == null);
@@ -95,6 +97,23 @@ namespace Bsn.Host.Interop
         {
             get { return this.userName; }
             set { this.userName = TextOrNull(value); }
+        }
+
+        /// <summary>
+        /// Account the recorded process actually runs as - the identity a
+        /// Start-Transcript transcript carries on its 'RunAs User' line.
+        /// On Windows this is the process identity
+        /// (System.Security.Principal.WindowsIdentity), which carries the
+        /// domain (CONTOSO\jdoe) the bare user name does not, and differs
+        /// from the account that started the session exactly when the
+        /// session runs under another account. On Unix it is the account
+        /// the process runs as.
+        /// </summary>
+        [JsonPropertyName("runas_user")]
+        public string RunAsUser
+        {
+            get { return this.runAsUser; }
+            set { this.runAsUser = TextOrNull(value); }
         }
 
         /// <summary>

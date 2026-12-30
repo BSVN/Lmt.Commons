@@ -40,8 +40,8 @@ parser (no console replay, no network) and emits JSON-serializable
   "event": { "kind": "session_activity", "type": "session_input", "outcome": "success" },
   "severity": "info",
   "session": { "id": "bsn-1a2b3c4d5e6f", "recorded_by": "bsn.host 0.3.0",
-               "host": "ws01", "user": "jdoe", "shell": "pwsh",
-               "command": "pwsh -NoProfile", "origin": "local" },
+               "host": "ws01", "user": "jdoe", "runas_user": "CONTOSO\\admin",
+               "shell": "pwsh", "command": "pwsh -NoProfile", "origin": "local" },
   "position": { "offset_ms": 8123, "event_index": 412, "stream": "input" },
   "input": { "text": "ls -la\r", "masked": true },
   "evidence": { "cast_path": "audit/session01.cast", "cast_sha256": "9f86d0...",
@@ -56,7 +56,8 @@ parser (no console replay, no network) and emits JSON-serializable
   RFC 5424 PRI values by the syslog exporter.
 - **session** - `shell` and `command` come from the cast header; `host`
   and `user` are blank for ecosystem casts unless supplied via
-  `-ComputerName`/`-UserName` - recordings made by
+  `-ComputerName`/`-UserName`, and `runas_user` is blank unless the
+  recording carries the run-as identity - recordings made by
   Start-InteractiveTranscript carry them in the header's capture-time
   `bsn` metadata block, which fills the session context automatically
   (along with `id` from the recorded GUID session id and

@@ -88,11 +88,11 @@
 
     حالت -HeaderMode Standard (پیش‌فرض) رفتار Start-Transcript را تقلید
     می‌کند: ضبط‌هایی که Start-InteractiveTranscript ساخته است، فیلدهای
-    موتور (Username، Machine، Process ID، PSVersion، PSEdition) را در
+    موتور (Username، RunAs User، Machine، Process ID، PSVersion، PSEdition) را در
     بلوک bsn سرآیند cast (فرادادهٔ لحظهٔ ضبط) دارند، پس این فیلدها
     به‌طور خودکار از ضبط پر می‌شوند؛ برای سایر فایل‌های cast خالی
     می‌مانند و هر کدام را می‌توان با یک پارامتر تأمین کرد (-UserName،
-    -ComputerName، -ProcessId، -PSVersion، -Edition). مقدار Host
+    -RunAsUser، -ComputerName، -ProcessId، -PSVersion، -Edition). مقدار Host
     Application از سرآیند cast به دست می‌آید. حالت -HeaderMode Bsn قاب
     حسابرسی را اضافه می‌کند: شناسهٔ نشست (همان شناسهٔ ضبط‌شده، وقتی cast
     آن را داشته باشد)، نسخهٔ ضبط‌کننده، اندازهٔ ترمینال، مسیر فایل cast

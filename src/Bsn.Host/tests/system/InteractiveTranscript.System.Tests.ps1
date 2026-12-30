@@ -1305,13 +1305,24 @@ Write-Output 'METACHAR:a|b&c<d>e^f'
             $header = (Get-Content -LiteralPath $castPath -TotalCount 1) | ConvertFrom-Json
             $block = $header.bsn
             $block | Should -Not -BeNullOrEmpty -Because 'every recording carries the bsn header block'
-            (@($block.PSObject.Properties.Name) -join ',') | Should -Be 'session_id,recorded_by,host,user,pid,psversion,psedition'
+            (@($block.PSObject.Properties.Name) -join ',') | Should -Be 'session_id,recorded_by,host,user,runas_user,pid,psversion,psedition'
             $parsedSessionId = [guid]::Empty
             [guid]::TryParse([string]$block.session_id, [ref]$parsedSessionId) | Should -BeTrue -Because 'the session id is a GUID minted at capture time'
             $moduleVersion = (Test-ModuleManifest -Path (Join-Path -Path $script:RepoRoot -ChildPath 'src/Bsn.Host/Bsn.Host.psd1')).Version
             $block.recorded_by | Should -Be ('bsn.host {0}' -f $moduleVersion)
             $block.host | Should -Be ([System.Net.Dns]::GetHostName())
             $block.user | Should -Be ([Environment]::UserName)
+            # The run-as identity: the process identity on Windows (it carries
+            # the domain the bare user name does not), the process user on
+            # Unix. The recording runs in a child process on Windows, but the
+            # identity is the same logon session's.
+            $expectedRunAsUser = if ($script:IsWindowsPlatform) {
+                [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+            }
+            else {
+                [Environment]::UserName
+            }
+            $block.runas_user | Should -Be $expectedRunAsUser
             $block.pid | Should -Be $recorderProcessId -Because 'pid is the PowerShell that made the recording'
             $block.psedition | Should -Be 'Core'
             if ($recorderVersion) {

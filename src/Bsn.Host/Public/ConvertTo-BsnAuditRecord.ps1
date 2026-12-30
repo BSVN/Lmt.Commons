@@ -26,11 +26,13 @@
       header timestamp plus the event's offset (casts store relative
       times only).
     - event: { kind, type, outcome }; severity: notice/info/debug name.
-    - session: { id, recorded_by, host, user, shell, command, origin }.
-      Host and user are not recorded inside a cast and are blank unless
-      supplied via -ComputerName / -UserName; shell and command come from
-      the cast header. id defaults to 'bsn-' plus the first twelve hex
-      characters of the cast SHA-256 and can be overridden.
+    - session: { id, recorded_by, host, user, runas_user, shell,
+      command, origin }. Host and user are not recorded inside a cast and
+      are blank unless supplied via -ComputerName / -UserName; the
+      run-as identity comes from the recording's capture-time block when
+      it carries one; shell and command come from the cast header.
+      id defaults to 'bsn-' plus the first twelve hex characters of the
+      cast SHA-256 and can be overridden.
     - position: { offset_ms, event_index, stream } - any SIEM hit can be
       replayed bit-exact from the cast (event_index + offset).
     - input / output / resize / marker blocks carry capped, sanitized
@@ -233,6 +235,7 @@ function ConvertTo-BsnAuditRecord {
         $bsnBlock = Get-BsnObjectProperty -Object $timeline.Header -Name 'bsn'
         $bsnHost = ''
         $bsnUser = ''
+        $bsnRunAsUser = ''
         $bsnRecordedBy = ''
         $bsnSessionId = ''
         if ($null -ne $bsnBlock) {
@@ -240,6 +243,8 @@ function ConvertTo-BsnAuditRecord {
             if ($null -ne $probeValue) { $bsnHost = [string]$probeValue }
             $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'user'
             if ($null -ne $probeValue) { $bsnUser = [string]$probeValue }
+            $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'runas_user'
+            if ($null -ne $probeValue) { $bsnRunAsUser = [string]$probeValue }
             $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'recorded_by'
             if ($null -ne $probeValue) { $bsnRecordedBy = [string]$probeValue }
             $probeValue = Get-BsnObjectProperty -Object $bsnBlock -Name 'session_id'
@@ -280,6 +285,7 @@ function ConvertTo-BsnAuditRecord {
                 recorded_by = $recordedBy
                 host = $sessionHost
                 user = $sessionUser
+                runas_user = $bsnRunAsUser
                 shell = $shellName
                 command = [string]$commandValue
                 origin = $Origin
@@ -338,6 +344,7 @@ function ConvertTo-BsnAuditRecord {
                         recorded_by = $recordedBy
                         host = $sessionHost
                         user = $sessionUser
+                        runas_user = $bsnRunAsUser
                         shell = $shellName
                         command = [string]$commandValue
                         origin = $Origin
@@ -374,6 +381,7 @@ function ConvertTo-BsnAuditRecord {
                         recorded_by = $recordedBy
                         host = $sessionHost
                         user = $sessionUser
+                        runas_user = $bsnRunAsUser
                         shell = $shellName
                         command = [string]$commandValue
                         origin = $Origin
@@ -408,6 +416,7 @@ function ConvertTo-BsnAuditRecord {
                         recorded_by = $recordedBy
                         host = $sessionHost
                         user = $sessionUser
+                        runas_user = $bsnRunAsUser
                         shell = $shellName
                         command = [string]$commandValue
                         origin = $Origin
@@ -434,6 +443,7 @@ function ConvertTo-BsnAuditRecord {
                         recorded_by = $recordedBy
                         host = $sessionHost
                         user = $sessionUser
+                        runas_user = $bsnRunAsUser
                         shell = $shellName
                         command = [string]$commandValue
                         origin = $Origin
@@ -482,6 +492,7 @@ function ConvertTo-BsnAuditRecord {
                 recorded_by = $recordedBy
                 host = $sessionHost
                 user = $sessionUser
+                runas_user = $bsnRunAsUser
                 shell = $shellName
                 command = [string]$commandValue
                 origin = $Origin
@@ -506,6 +517,7 @@ function ConvertTo-BsnAuditRecord {
                 recorded_by = $recordedBy
                 host = $sessionHost
                 user = $sessionUser
+                runas_user = $bsnRunAsUser
                 shell = $shellName
                 command = [string]$commandValue
                 origin = $Origin

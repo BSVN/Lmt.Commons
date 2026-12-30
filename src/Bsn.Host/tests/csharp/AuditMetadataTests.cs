@@ -44,6 +44,7 @@ namespace Bsn.Host.Tests
                 RecordedBy = "bsn.host 0.3.0",
                 ComputerName = "ws01",
                 UserName = "jdoe",
+                RunAsUser = "admin",
                 ProcessId = 4242,
                 PSVersion = "7.6.9",
                 Edition = "Core",
@@ -88,7 +89,7 @@ namespace Bsn.Host.Tests
         {
             Assert.That(BlockMember(FullMetadata()),
                 Is.EqualTo(",\"bsn\":{\"session_id\":\"" + SessionId + "\",\"recorded_by\":\"bsn.host 0.3.0\""
-                    + ",\"host\":\"ws01\",\"user\":\"jdoe\",\"pid\":4242,\"psversion\":\"7.6.9\",\"psedition\":\"Core\"}"));
+                    + ",\"host\":\"ws01\",\"user\":\"jdoe\",\"runas_user\":\"admin\",\"pid\":4242,\"psversion\":\"7.6.9\",\"psedition\":\"Core\"}"));
         }
 
         [Test]
@@ -114,7 +115,7 @@ namespace Bsn.Host.Tests
             // contain spaces inside their quotes.)
             string structure = Regex.Replace(BlockMember(FullMetadata()), @"""(?:[^""\\]|\\.)*""", string.Empty);
 
-            Assert.That(structure, Is.EqualTo(",:{:,:,:,:,:4242,:,:}"));
+            Assert.That(structure, Is.EqualTo(",:{:,:,:,:,:,:4242,:,:}"));
         }
 
         // === one field at a time ===
@@ -125,6 +126,7 @@ namespace Bsn.Host.Tests
             yield return new TestCaseData("RecordedBy", "x", "{\"recorded_by\":\"x\"}");
             yield return new TestCaseData("ComputerName", "x", "{\"host\":\"x\"}");
             yield return new TestCaseData("UserName", "x", "{\"user\":\"x\"}");
+            yield return new TestCaseData("RunAsUser", "x", "{\"runas_user\":\"x\"}");
             yield return new TestCaseData("ProcessId", 7, "{\"pid\":7}");
             yield return new TestCaseData("PSVersion", "x", "{\"psversion\":\"x\"}");
             yield return new TestCaseData("Edition", "x", "{\"psedition\":\"x\"}");
@@ -157,7 +159,7 @@ namespace Bsn.Host.Tests
             // The key of a field is its JsonPropertyName. A property without
             // one would be written under its C# name.
             Assert.That(BlockProperties().Select(property => property.GetCustomAttribute<JsonPropertyNameAttribute>().Name),
-                Is.EqualTo(new[] { "session_id", "recorded_by", "host", "user", "pid", "psversion", "psedition" }));
+                Is.EqualTo(new[] { "session_id", "recorded_by", "host", "user", "runas_user", "pid", "psversion", "psedition" }));
         }
 
         [Test]

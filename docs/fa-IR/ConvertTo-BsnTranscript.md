@@ -32,12 +32,11 @@ cast داده‌شده روی Windows PowerShell 5.1 و PowerShell 7 و در ه�
 
 `-HeaderMode Standard` (پیش‌فرض) قاب Start-Transcript را تقلید می‌کند.
 فیلدهای برگرفته از موتور بخشی از قالب asciicast نیستند. ضبط‌هایی که
-`Start-InteractiveTranscript` ساخته است، بیشترِ آن‌ها (Username، Machine،
-Process ID، PSVersion، PSEdition) را در بلوک `bsn` سرآیند cast حمل
+`Start-InteractiveTranscript` ساخته است، همهٔ آن‌ها (Username، RunAs User،
+Machine، Process ID، PSVersion، PSEdition) را در بلوک `bsn` سرآیند cast حمل
 می‌کنند و مبدل این فیلدها را به‌طور خودکار از آن پر می‌کند؛ برای سایر
 فایل‌های cast خالی نوشته می‌شوند - رونوشت‌های واقعی هم فیلدهای خالی دارند.
-مقدار RunAs User همیشه خالی است مگر اینکه `-RunAsUser` داده شود. هر یک از
-این فیلدها را می‌توان با پارامتر خودش بازنویسی کرد (`-UserName`،
+هر یک از این فیلدها را می‌توان با پارامتر خودش بازنویسی کرد (`-UserName`،
 `-RunAsUser`، `-ComputerName`، `-ProcessId`، `-PSVersion`، `-Edition`).
 مقدار Host Application از سرآیند cast به دست می‌آید (`command`، و در صورت
 نبود، `env.SHELL`) و را می‌توان بازنویسی کرد.

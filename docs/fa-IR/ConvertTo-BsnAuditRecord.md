@@ -42,8 +42,8 @@ ConvertTo-BsnAuditRecord session01.cast | ConvertTo-Json             # مناس�
   "event": { "kind": "session_activity", "type": "session_input", "outcome": "success" },
   "severity": "info",
   "session": { "id": "bsn-1a2b3c4d5e6f", "recorded_by": "bsn.host 0.3.0",
-                "host": "ws01", "user": "jdoe", "shell": "pwsh",
-                "command": "pwsh -NoProfile", "origin": "local" },
+                "host": "ws01", "user": "jdoe", "runas_user": "CONTOSO\\admin",
+                "shell": "pwsh", "command": "pwsh -NoProfile", "origin": "local" },
   "position": { "offset_ms": 8123, "event_index": 412, "stream": "input" },
   "input": { "text": "ls -la\r", "masked": true },
   "evidence": { "cast_path": "audit/session01.cast", "cast_sha256": "9f86d0...",
@@ -60,7 +60,8 @@ ConvertTo-BsnAuditRecord session01.cast | ConvertTo-Json             # مناس�
   می‌کند.
 - **session** - `shell` و `command` از سرآیند cast می‌آیند؛ `host` و `user`
   برای فایل‌های cast ساخته‌شده در اکوسیستم خالی‌اند مگر اینکه با
-  `-ComputerName`/`-UserName` داده شوند - ضبط‌هایی که
+  `-ComputerName`/`-UserName` داده شوند، و `runas_user` تنها وقتی پر است که
+  ضبط، هویت اجرا را حمل کند - ضبط‌هایی که
   `Start-InteractiveTranscript` ساخته است آن‌ها را در بلوک فرادادهٔ `bsn`
   سرآیند حمل می‌کنند، که زمینهٔ نشست را به‌طور خودکار پر می‌کند (همراه با
   `id` از GUID شناسهٔ نشستِ ضبط‌شده و `recorded_by` از نسخهٔ ماژول

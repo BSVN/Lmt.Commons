@@ -26,14 +26,19 @@ BeforeAll {
     # wrapper must have received the recording's AuditMetadata object,
     # holding the real session context in every field. The wrapper mock
     # stores the object it was called with in $script:CapturedMetadata.
+    # The run-as identity the cmdlet records depends on the platform it
+    # believes it runs on (the tests mock Get-BsnOperatingSystem per
+    # engine), so each caller passes the expected value in.
     $script:AssertCaptureMetadata = {
+        param([string]$ExpectedRunAsUser)
         $captured = $script:CapturedMetadata
         $captured | Should -Not -BeNullOrEmpty -Because 'the engine wrapper must receive the audit metadata object'
-        # The seven fields of the audit block; IsEmpty only tells whether
+        # The eight fields of the audit block; IsEmpty only tells whether
         # the object carries any of them.
-        ((@($captured.PSObject.Properties.Name | Where-Object { $_ -ne 'IsEmpty' }) | Sort-Object) -join ',') | Should -Be 'ComputerName,Edition,ProcessId,PSVersion,RecordedBy,SessionId,UserName'
+        ((@($captured.PSObject.Properties.Name | Where-Object { $_ -ne 'IsEmpty' }) | Sort-Object) -join ',') | Should -Be 'ComputerName,Edition,ProcessId,PSVersion,RecordedBy,RunAsUser,SessionId,UserName'
         $captured.IsEmpty | Should -BeFalse -Because 'the recording carries its session context'
         Should -Actual $captured.UserName -Be ([Environment]::UserName)
+        Should -Actual $captured.RunAsUser -Be $ExpectedRunAsUser
         Should -Actual $captured.ComputerName -Be ([System.Net.Dns]::GetHostName())
         Should -Actual $captured.ProcessId -Be $PID
         Should -Actual $captured.PSVersion -Be $PSVersionTable.PSVersion.ToString()
@@ -132,7 +137,17 @@ Describe 'Start-InteractiveTranscript' {
 
             Start-InteractiveTranscript -Command 'echo hi' -Path (Join-Path -Path $TestDrive -ChildPath 'metadata-win.cast')
 
-            & $script:AssertCaptureMetadata
+            # The cmdlet records the process identity on Windows (DOMAIN\account,
+            # carrying the domain the bare user name does not); where the Windows
+            # principal is unavailable on the host, it falls back to the process
+            # user.
+            $expectedRunAsUser = if ((Get-BsnOperatingSystem) -eq $script:BsnWindows) {
+                [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+            }
+            else {
+                [Environment]::UserName
+            }
+            & $script:AssertCaptureMetadata -ExpectedRunAsUser $expectedRunAsUser
         }
 
         It 'hands the same audit metadata object to the Unix engine' {
@@ -145,7 +160,8 @@ Describe 'Start-InteractiveTranscript' {
 
             Start-InteractiveTranscript -Command 'echo hi' -Path (Join-Path -Path $TestDrive -ChildPath 'metadata-unix.cast')
 
-            & $script:AssertCaptureMetadata
+            # The cmdlet takes its Unix branch: the account it runs as.
+            & $script:AssertCaptureMetadata -ExpectedRunAsUser ([Environment]::UserName)
         }
 
         It 'mints a new session id for every recording' {
