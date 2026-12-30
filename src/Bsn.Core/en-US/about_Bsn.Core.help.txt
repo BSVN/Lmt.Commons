@@ -55,6 +55,34 @@ LONG DESCRIPTION
     documented as comments only shows its comment-based help, in every
     culture.
 
+    Updating the help of the Bsn.* modules
+
+    Updatable help starts with Bsn.Common 0.1.3, Bsn.Core 0.2.0,
+    Bsn.Host 0.3.1 and Bsn.SystemManagement 0.3.1; the help of each can
+    be updated in en-US and fa-IR from the online help site
+    (https://bsvn.github.io/Lmt.Commons/):
+
+        Update-Help -Module Bsn.Core -UICulture fa-IR
+
+    Update-Help examines every installed version of a module, and a
+    version from before those has no help location: while an older one
+    is still installed beside the newer one, Update-Help fails for the
+    whole module, although the newest version supports it, with the
+    message "The specified module does not support updatable help".
+    Update-Module keeps the older versions, so remove them first, for
+    every Bsn.* module you have:
+
+        Get-InstalledModule Bsn.Core -AllVersions |
+            Sort-Object Version -Descending | Select-Object -Skip 1 |
+            Uninstall-Module
+
+    Without -AllVersions, Get-InstalledModule lists the newest version
+    only. If Update-Help still fails with that message afterwards, an
+    older copy is on the module path that PowerShellGet did not
+    install:
+    Get-Module -ListAvailable Bsn.Core shows every copy and where it
+    is; delete the folder of the older one.
+
     Tab completion offers the same for the name argument of Get-BsnHelp
     as for Get-Help: commands, script files and about topics. For
     -Category it offers the help categories of the PowerShell version in
@@ -87,6 +115,14 @@ LONG DESCRIPTION
     and the help session is rebuilt when you import such a module again. A
     name the help session cannot see at all, such as a function that
     exists only in your session, is looked up in your session.
+
+    The help session resolves a command as your session does, so it
+    shows the help of the version of a module that your session has
+    loaded. A session that loaded a Bsn.* module before it was updated
+    keeps the older version, which has no Persian command help, and
+    Get-BsnHelp shows its English help. After Update-Module, open a new
+    session, or remove the module from yours (Remove-Module), before
+    you ask for its help in another culture.
 
     A command of a module that ships its help as XML (MAML) files in
     culture folders next to its comment-based help, as the Bsn.* modules
