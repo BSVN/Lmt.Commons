@@ -138,6 +138,41 @@ at module scope. The C# ConPTY engine ships as a compiled assembly
 (`lib/Bsn.Host.dll`); shared helpers live in the
 [Bsn.Common](about_Bsn.Common.md) module.
 
+## Updating the help
+
+The help of this module ships in two cultures, `en-US` (English) and
+`fa-IR` (Persian), and can be downloaded from the
+[online help site](https://bsvn.github.io/Lmt.Commons/):
+
+```powershell
+Update-Help -Module Bsn.Host -UICulture en-US
+Update-Help -Module Bsn.Host -UICulture fa-IR
+```
+
+Updatable help starts with Bsn.Host 0.3.1. `Update-Help` examines every
+installed version of a module, and a version from before that has no
+help location: while an older one is still installed beside the newer
+one, `Update-Help` fails for the whole module, although the newest
+version supports it, with the message *"The specified module does not
+support updatable help"*. `Update-Module` keeps the older versions, so
+remove them first:
+
+```powershell
+Get-InstalledModule Bsn.Host -AllVersions |
+    Sort-Object Version -Descending | Select-Object -Skip 1 |
+    Uninstall-Module
+```
+
+Without `-AllVersions`, `Get-InstalledModule` lists the newest version
+only. If `Update-Help` still fails with that message afterwards, an
+older copy is on the module path that PowerShellGet did not install:
+`Get-Module -ListAvailable Bsn.Host` shows every copy and where it is;
+delete the folder of the older one.
+
+A session keeps the version of a module it has already loaded. After
+`Update-Module`, open a new session, or remove the module from the
+session (`Remove-Module Bsn.Host`), before you read its new help.
+
 ## See also
 
 - [Start-InteractiveTranscript](Start-InteractiveTranscript.md)

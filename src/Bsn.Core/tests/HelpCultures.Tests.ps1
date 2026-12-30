@@ -139,6 +139,55 @@ Describe 'The fa-IR help culture of the repository' {
         }
     }
 
+    It 'tells in both cultures how to update the help: the version that first supports it, and the command that removes the older versions' {
+        # Update-Help examines every installed version of a module and
+        # fails for the whole module while a version from before its
+        # updatable help is installed beside the newer one, and
+        # Update-Module keeps the older versions. The removal the help
+        # documents was run for real before it was written, on a
+        # throwaway module in two versions, on both editions: the four
+        # stages below, in this order, hand every version but the newest
+        # to Uninstall-Module. Without -AllVersions, Get-InstalledModule
+        # lists the newest version only, and a stage edited by hand would
+        # fail silently. The stages are held as they were measured, and
+        # the two cultures must name the same first version, one that the
+        # manifest can keep: a module supports Update-Help only when its
+        # manifest says where to download the help from.
+        $stages = 'Get-InstalledModule', 'Sort-Object', 'Select-Object', 'Uninstall-Module'
+        foreach ($module in $script:Modules) {
+            $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path -Path $module.FullName -ChildPath ($module.Name + '.psd1'))
+            $firstVersion = @{}
+            foreach ($culture in $script:EnglishCulture, $script:PersianCulture) {
+                $page = Join-Path -Path (Join-Path -Path $script:DocsDirectory -ChildPath $culture) -ChildPath ('about_{0}.md' -f $module.Name)
+                foreach ($file in (Get-BsnAboutTopicPath -Module $module -Culture $culture), $page) {
+                    $text = [System.IO.File]::ReadAllText($file) -replace '\s+', ' '
+                    $where = '{0} ({1})' -f (Split-Path -Leaf -Path $file), $culture
+
+                    $removal = [regex]::Matches($text, ('Get-InstalledModule {0} -AllVersions \| Sort-Object Version -Descending \| Select-Object -Skip 1 \| Uninstall-Module' -f [regex]::Escape($module.Name)))
+                    $removal.Count | Should -Be 1 -Because ('{0} must document the removal of the older versions once, as it was measured' -f $where)
+                    $tokens = $null
+                    $parseErrors = $null
+                    $pipeline = [System.Management.Automation.Language.Parser]::ParseInput($removal[0].Value, [ref]$tokens, [ref]$parseErrors)
+                    @($parseErrors).Count | Should -Be 0 -Because ('the removal documented in {0} must parse' -f $where)
+                    @($pipeline.EndBlock.Statements[0].PipelineElements | ForEach-Object -Process { $_.GetCommandName() }) |
+                        Should -Be $stages -Because ('the removal documented in {0} must be the pipeline of four that was run' -f $where)
+                    $text.Contains('Update-Help -Module {0} -UICulture fa-IR' -f $module.Name) |
+                        Should -BeTrue -Because ('{0} must say how the Persian help is installed' -f $where)
+
+                    $start = [regex]::Match($text, 'Updatable help starts with |\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0642\u0627\u0628\u0644\u200c\u0628\u0647\u200c\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06cc \u0627\u0632 ')
+                    $start.Success | Should -BeTrue -Because ('{0} must say which version first supports updatable help' -f $where)
+                    $named = [regex]::Match($text.Substring($start.Index + $start.Length), ('{0} (?:\u0646\u0633\u062e\u0647\u200c\u06cc )?(\d+\.\d+\.\d+)' -f [regex]::Escape($module.Name)))
+                    $named.Success | Should -BeTrue -Because ('{0} must name the version of {1} that first supports updatable help' -f $where, $module.Name)
+                    $firstVersion[$culture] = [version]$named.Groups[1].Value
+                }
+            }
+
+            $firstVersion[$script:PersianCulture] | Should -Be $firstVersion[$script:EnglishCulture] -Because ('about_{0} and its page must name the same first version with updatable help in both cultures' -f $module.Name)
+            $firstVersion[$script:EnglishCulture] | Should -BeLessOrEqual ([version]$manifest.ModuleVersion) -Because ('the first version of {0} with updatable help cannot be newer than its manifest' -f $module.Name)
+            $manifest.ContainsKey('HelpInfoUri') | Should -BeTrue -Because ('about_{0} promises updatable help, so the manifest of {0} must say where to download it from' -f $module.Name)
+        }
+    }
+
     It 'declares its language in the header of every page of the online help' {
         # DocFX renders a page right-to-left, with lang="fa-IR" on the root
         # element and its right-to-left stylesheet, from the _lang key of

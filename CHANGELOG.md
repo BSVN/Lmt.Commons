@@ -6,6 +6,27 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The help says how to update it, and what an older installed version
+  does to it.** No text told a reader that `Update-Help` works for the
+  `Bsn.*` modules since the releases of v0.3.1 (`Bsn.Common` 0.1.3,
+  `Bsn.Core` 0.2.0, `Bsn.Host` 0.3.1 and `Bsn.SystemManagement` 0.3.1),
+  and upgrading into those releases brings two traps that the about
+  topics and the online help pages now name, in English and in Persian.
+  `Update-Help` examines every installed version of a module and fails
+  for the whole module with "The specified module does not support
+  updatable help" while a version from before those is still installed
+  beside the newer one - and `Update-Module` keeps it - on Windows
+  PowerShell 5.1 as on PowerShell 7:
+  `Get-InstalledModule <Module> -AllVersions | Sort-Object Version
+  -Descending | Select-Object -Skip 1 | Uninstall-Module` removes every
+  version but the newest (without `-AllVersions` the cmdlet lists the
+  newest one only). And a session keeps the version of a module it has
+  loaded, so `Get-BsnHelp` shows the English help of an older version
+  until a new session is opened or the module is removed. Follow-up to
+  [#56](https://github.com/BSVN/Lmt.Commons/issues/56).
+
 ## [Bsn.Host 0.3.1] - 2026-12-25
 
 ### Fixed
