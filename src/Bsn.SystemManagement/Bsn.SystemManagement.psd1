@@ -1,6 +1,6 @@
 @{
     RootModule = 'Bsn.SystemManagement.psm1'
-    ModuleVersion = '0.3.1'
+    ModuleVersion = '0.3.2'
     GUID = 'b7d64e3a-2f4e-4f8a-9a1d-3c5e7a9b1f02'
     Author = 'BSVN'
     CompanyName = 'BSVN'
@@ -22,7 +22,7 @@
             Tags = @('System', 'Management', 'Power', 'Sleep', 'Hibernate', 'Suspend', 'CrossPlatform', 'Windows', 'Linux', 'macOS', 'BSVN', 'Lmt')
             LicenseUri = 'https://github.com/BSVN/Lmt.Commons/blob/main/LICENSE'
             ProjectUri = 'https://github.com/BSVN/Lmt.Commons'
-            ReleaseNotes = 'Help release, no cmdlet changed: Update-Help and Save-Help now work for the module in every culture it ships (issue #56), and its culture folders carry the XML command help, so Get-BsnHelp Suspend-Computer -UICulture fa-IR -Full shows the Persian help of the command (issue #55). See https://github.com/BSVN/Lmt.Commons/blob/main/CHANGELOG.md.'
+            ReleaseNotes = 'No cmdlet changed: the about topic now says how to update the help of the Bsn.* modules and what an older installed version does to it (follow-up to issue #56). See https://github.com/BSVN/Lmt.Commons/blob/main/CHANGELOG.md.'
         }
     }
 }
