@@ -6,6 +6,8 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [Bsn.Host 0.3.2] - 2027-01-02
+
 ### Changed
 
 - **PSScriptAnalyzer now runs a pinned ruleset that includes the style
@@ -59,6 +61,39 @@ and the modules adhere to [Semantic Versioning](https://semver.org/).
   loaded, so `Get-BsnHelp` shows the English help of an older version
   until a new session is opened or the module is removed. Follow-up to
   [#56](https://github.com/BSVN/Lmt.Commons/issues/56).
+
+## [Bsn.Core 0.2.1] - 2027-01-02
+
+### Fixed
+
+- The help-update guidance listed under Bsn.Host 0.3.2 applies to this
+  module as well: its about topic now says how to update the help of the
+  `Bsn.*` modules and what an older installed version does to it, in
+  English and in Persian (follow-up to
+  [#56](https://github.com/BSVN/Lmt.Commons/issues/56)). No cmdlet
+  changed.
+
+## [Bsn.SystemManagement 0.3.2] - 2027-01-02
+
+### Fixed
+
+- The help-update guidance listed under Bsn.Host 0.3.2 applies to this
+  module as well: its about topic now says how to update the help of the
+  `Bsn.*` modules and what an older installed version does to it, in
+  English and in Persian (follow-up to
+  [#56](https://github.com/BSVN/Lmt.Commons/issues/56)). Nothing in the
+  module itself changed.
+
+## [Bsn.Common 0.1.4] - 2027-01-02
+
+### Fixed
+
+- The help-update guidance listed under Bsn.Host 0.3.2 applies to this
+  module as well: its about topic now says how to update the help of the
+  `Bsn.*` modules and what an older installed version does to it, in
+  English and in Persian (follow-up to
+  [#56](https://github.com/BSVN/Lmt.Commons/issues/56)). No cmdlet
+  changed.
 
 ## [Bsn.Host 0.3.1] - 2026-12-25
 

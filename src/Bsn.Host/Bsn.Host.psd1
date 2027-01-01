@@ -1,6 +1,6 @@
 @{
     RootModule = 'Bsn.Host.psm1'
-    ModuleVersion = '0.3.1'
+    ModuleVersion = '0.3.2'
     GUID = '9d84a7b8-1f2b-4d60-a4bd-3d7ef1d9f337'
     Author = 'BSVN'
     CompanyName = 'BSVN'
@@ -22,7 +22,7 @@
             Tags = @('BSVN', 'Lmt', 'Host', 'Transcript', 'Recording', 'Terminal', 'Session', 'Asciicast', 'Asciinema', 'TUI', 'Audit', 'Screencast')
             LicenseUri = 'https://github.com/BSVN/Lmt.Commons/blob/main/LICENSE'
             ProjectUri = 'https://github.com/BSVN/Lmt.Commons'
-            ReleaseNotes = 'Help release, no cmdlet changed: Update-Help and Save-Help now work for the module in every culture it ships (issue #56), and its culture folders carry the XML command help of its cmdlet pages, so Get-BsnHelp shows a command of this module in Persian too (issue #55). See https://github.com/BSVN/Lmt.Commons/blob/main/CHANGELOG.md.'
+            ReleaseNotes = 'Recordings now capture the run-as identity (issue #40): the capture-time bsn block of a cast carries the account the session ran as, so ConvertTo-BsnTranscript fills the transcript''s RunAs User line instead of leaving it blank, and the audit records of ConvertTo-BsnAuditRecord / Export-BsnAuditLog carry it too. Casts without the key convert exactly as before. The about topic now also says how to update the help of the Bsn.* modules (follow-up to issue #56). See https://github.com/BSVN/Lmt.Commons/blob/main/CHANGELOG.md.'
         }
     }
 }
